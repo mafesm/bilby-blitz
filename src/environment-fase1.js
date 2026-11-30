@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GROUND_Y, SCENE_BACKGROUND_COLOR } from './config.js';
-import { ABERTURAS, LIMITES_TERRENO, TRECHOS_PERCURSO, ESPESSURA_PISO, POSICAO_BANDEIRA, dentroDaAbertura, direcaoPercursoEm } from './fase.js';
+import { ABERTURAS, LIMITES_TERRENO, TRECHOS_PERCURSO, PROFUNDIDADE_POCO, ESPESSURA_PISO, POSICAO_BANDEIRA, dentroDaAbertura, direcaoPercursoEm } from './fase.js';
 import { criarArvore } from './components/criarArvore.js';
 import { criarArvoreTresCones } from './components/criarArvoreTresCones.js';
 import { criarPedra } from './components/criarPedra.js';
@@ -19,6 +19,8 @@ import { getMaterials } from './materials.js';
 import { ajustarTexturaBloco } from './texturasCenario.js';
 
 const geometriaBloco = new THREE.BoxGeometry(1, 1, 1);
+const geometriaFolhaPantano = new THREE.CylinderGeometry(0.5, 0.5, 0.05, 8);
+const materialFolhaPantano = new THREE.MeshStandardMaterial({ color: 0x3f7a3a, flatShading: true });
 
 function criarBloco(material, largura, altura, comprimento, x, y, z) {
     const geometria = material.map
@@ -76,7 +78,10 @@ export function createEnvironment(scene) {
                 zs[j + 1] - zs[j], x, GROUND_Y - ESPESSURA_PISO / 2, z));
         }
     }
-    for (const abertura of ABERTURAS) fase.add(criarPoco(abertura));
+    for (const abertura of ABERTURAS) {
+        fase.add(criarPoco(abertura));
+        fase.add(criarPantano(abertura));
+    }
 
     // Contorno do L: abre a lateral direita só na curva e fecha a frente antiga.
     const barreiras = [
@@ -171,6 +176,78 @@ export function createEnvironment(scene) {
     adicionarDecoracao(fase);
     scene.add(fase);
     return fase;
+}
+
+function criarPantano(abertura) {
+    const largura = abertura.maxX - abertura.minX;
+    const comprimento = abertura.maxZ - abertura.minZ;
+    const centroX = (abertura.minX + abertura.maxX) / 2;
+    const centroZ = (abertura.minZ + abertura.maxZ) / 2;
+    const yAgua = GROUND_Y - PROFUNDIDADE_POCO + 0.5;
+    const agua = new THREE.Mesh(
+        new THREE.PlaneGeometry(largura, comprimento),
+        new THREE.MeshLambertMaterial({
+            color: 0x28351d,
+            transparent: true,
+            opacity: 0.92
+        })
+    );
+    agua.rotation.x = -Math.PI / 2;
+    agua.position.set(centroX, yAgua, centroZ);
+    agua.onBeforeRender = () => {
+        const t = performance.now() / 1000;
+        agua.material.opacity = 0.9 + Math.sin(t * 1.5) * 0.04;
+        agua.material.color.setHSL(0.24, 0.42, 0.14 + Math.sin(t * 0.8) * 0.008);
+    };
+    const pantano = new THREE.Group();
+    pantano.add(agua);
+
+    const quantidadeFolhas = Math.max(3, Math.floor(largura * comprimento / 12));
+    for (let i = 0; i < quantidadeFolhas; i++) {
+        const folha = new THREE.Mesh(geometriaFolhaPantano, materialFolhaPantano);
+        const escala = 0.6 + Math.random() * 0.8;
+        folha.scale.set(escala, 1, escala);
+        folha.position.set(
+            centroX + (Math.random() - 0.5) * (largura - 1),
+            yAgua + 0.03,
+            centroZ + (Math.random() - 0.5) * (comprimento - 1)
+        );
+        pantano.add(folha);
+    }
+
+    const geometriaBolha = new THREE.SphereGeometry(0.15, 6, 4);
+    const materialBolha = new THREE.MeshBasicMaterial({
+        color: 0x9be3a0,
+        transparent: true,
+        opacity: 0.7
+    });
+    const quantidadeBolhas = Math.max(6, Math.floor(largura * comprimento / 6));
+    const bolhas = new THREE.InstancedMesh(geometriaBolha, materialBolha, quantidadeBolhas);
+    bolhas.frustumCulled = false;
+    const dadosBolhas = Array.from({ length: quantidadeBolhas }, () => ({
+        x: centroX + (Math.random() - 0.5) * (largura - 1),
+        z: centroZ + (Math.random() - 0.5) * (comprimento - 1),
+        fase: Math.random(),
+        velocidade: 0.3 + Math.random() * 0.4
+    }));
+    const matrizBolha = new THREE.Matrix4();
+    const posicaoBolha = new THREE.Vector3();
+    const rotacaoBolha = new THREE.Quaternion();
+    const escalaBolha = new THREE.Vector3();
+    bolhas.onBeforeRender = () => {
+        const t = performance.now() / 1000;
+        dadosBolhas.forEach((dado, i) => {
+            const progresso = (t * dado.velocidade + dado.fase) % 1;
+            const escala = progresso < 0.85 ? progresso / 0.85 : 0;
+            posicaoBolha.set(dado.x, yAgua + 0.05, dado.z);
+            escalaBolha.set(escala, escala * 0.6, escala);
+            matrizBolha.compose(posicaoBolha, rotacaoBolha, escalaBolha);
+            bolhas.setMatrixAt(i, matrizBolha);
+        });
+        bolhas.instanceMatrix.needsUpdate = true;
+    };
+    pantano.add(bolhas);
+    return pantano;
 }
 
 function foraDoCaminho(x, z, margem) {
