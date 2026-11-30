@@ -49,7 +49,16 @@ function colocarCaixa(fase, caixa, x, baseY, z) {
 export function createEnvironment(scene) {
     const fase = new THREE.Group();
     fase.name = 'fase-percurso-em-L';
-    scene.fog = new THREE.Fog(SCENE_BACKGROUND_COLOR, 30, 65);
+    const skybox = new THREE.CubeTextureLoader()
+    .setPath('/assets/skybox/')
+    .load(['right.png', 'left.png', 'up.png', 'down.png', 'front.png', 'back.png']);
+    skybox.colorSpace = THREE.SRGBColorSpace;
+    skybox.magFilter = THREE.NearestFilter;
+    skybox.minFilter = THREE.NearestFilter;
+    skybox.generateMipmaps = false;
+    scene.background = skybox;
+    // Skybox: "PSX Sky Sampler" por Munchkin Gaming (https://munchkin-jonesy.itch.io)
+    scene.fog = new THREE.Fog(0x9aa9b5, 45, 110);
     const materiais = getMaterials();
 
     // Divide o terreno nas bordas de todos os poços e omite as células abertas.
@@ -173,7 +182,8 @@ function foraDoCaminho(x, z, margem) {
 function sortearPosicao(lado, margem) {
     // As faixas abrangem também o entorno do novo braço do percurso.
     for (let tentativa = 0; tentativa < 1000; tentativa++) {
-        const x = lado < 0 ? -8 - Math.random() * 47 : 8 + Math.random() * 95;
+        // Amplia um pouco a borda oeste (minX) sem aumentar muito a quantidade total.
+        const x = lado < 0 ? -8 - Math.random() * 57 : 8 + Math.random() * 95;
         const z = -123 + Math.random() * 175;
         if (foraDoCaminho(x, z, margem)) return { x, z };
     }
