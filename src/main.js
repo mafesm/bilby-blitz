@@ -36,13 +36,13 @@ class Game {
     animate() {
         requestAnimationFrame(this.animate.bind(this)); // Chamar a função animate novamente para criar um loop de animação.
         const deltaTime = Math.min(this.clock.getDelta(), 0.1);
-        this.fase?.userData.atualizar?.(deltaTime);
         if (this.input.isPressed('KeyP') || this.input.isPressed('Escape')) {
             if (this.gameState.state === 'playing') this.gameState.transitionTo('paused');
             else if (this.gameState.state === 'paused') this.gameState.transitionTo('playing');
         }
 
         if (this.gameState.state === 'playing') {
+            this.fase?.userData.atualizar?.(deltaTime);
             // Os controles limpam pressedKeys; captura X antes de atualizá-los.
             const atacar = this.input.isPressed('KeyX');
             this.cameraControls.multiplicadorVelocidade = this.poderMascara.invulneravel ? VELOCIDADE_INVULNERAVEL : 1;
