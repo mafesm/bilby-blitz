@@ -6,7 +6,7 @@ import {
 } from './config.js';
 
 const CAMINHO_MODELO = new URL('./components/snake.glb', import.meta.url).href;
-const COMPRIMENTO_COBRA = 2.4;
+const COMPRIMENTO_COBRA = 3;
 const VELOCIDADE_COBRA = 1.2;
 const LIMITE_PATRULHA = 2.7;
 const POSICAO_Z = -14;
