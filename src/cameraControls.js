@@ -122,6 +122,15 @@ export class CameraControls {
         }
     }
 
+    forcarQueda() {
+        if (!this.savedTarget) return;
+        this.savedTarget.position.copy(this.ultimoPisoSeguro);
+        this.pulo.reiniciar();
+        this.onGround = true;
+        if (this.target === this.savedTarget) this.posicionarCameraOrbital();
+        this.scene?.dispatchEvent({ type: 'queda', penalidade: PENALIDADE_QUEDA });
+    }
+
     update(deltaTime) {
         if (this.input.isPressed('KeyG')) {
             this.toggleTarget();

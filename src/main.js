@@ -25,6 +25,7 @@ class Game {
         this.scoreManager = new ScoreManager();
         this.cobras = [];
         this.tempoImuneDano = 0;
+        this.tempoImuneContatoTribal = 0;
         this.mascara = null; // Máscara: modelo 3D (carregado em init) e poder (stacks/invulnerabilidade).
         this.mascaraAtiva = false;
         this.atualizarMascara = null;
@@ -35,6 +36,7 @@ class Game {
     animate() {
         requestAnimationFrame(this.animate.bind(this)); // Chamar a função animate novamente para criar um loop de animação.
         const deltaTime = Math.min(this.clock.getDelta(), 0.1);
+        this.fase?.userData.atualizar?.(deltaTime);
         if (this.input.isPressed('KeyP') || this.input.isPressed('Escape')) {
             if (this.gameState.state === 'playing') this.gameState.transitionTo('paused');
             else if (this.gameState.state === 'paused') this.gameState.transitionTo('playing');
@@ -45,6 +47,7 @@ class Game {
             const atacar = this.input.isPressed('KeyX');
             this.cameraControls.multiplicadorVelocidade = this.poderMascara.invulneravel ? VELOCIDADE_INVULNERAVEL : 1;
             this.cameraControls.update(deltaTime);
+            if (this.gameState.state === 'playing') this.verificarContatoTribal(deltaTime);
             // Uma queda pode encerrar a partida durante a atualização dos controles.
             if (this.gameState.state === 'playing') {
                 this.combate?.atualizar(deltaTime, atacar && this.cameraControls.target === this.mascote);
@@ -157,6 +160,24 @@ class Game {
         this.mascote.visible = this.tempoImuneDano === 0 || Math.floor(this.tempoImuneDano * 12) % 2 === 0;
     }
 
+    verificarContatoTribal(deltaTime) {
+        this.tempoImuneContatoTribal = Math.max(0, this.tempoImuneContatoTribal - deltaTime);
+        if (this.tempoImuneContatoTribal > 0 || !this.mascote) return;
+
+        const personagens = this.fase?.userData.personagensPerigosos ?? [];
+        const raioContato = 1.3;
+        for (const personagem of personagens) {
+            const dx = this.mascote.position.x - personagem.position.x;
+            const dz = this.mascote.position.z - personagem.position.z;
+            const dy = this.mascote.position.y - personagem.position.y;
+            if (dx * dx + dz * dz <= raioContato * raioContato && Math.abs(dy) < 2) {
+                this.tempoImuneContatoTribal = DURACAO_IMUNIDADE_DANO;
+                this.cameraControls.forcarQueda();
+                return;
+            }
+        }
+    }
+
     perderVida() {
         if (this.gameState.state !== 'playing') return;
         const aindaTemVidas = this.scoreManager.loseLife();
@@ -219,7 +240,7 @@ class Game {
 
         const lights = setupLights(this.scene);
         setupLightControls(lights);
-        createEnvironment(this.scene);
+        this.fase = createEnvironment(this.scene);
 
         // A câmera recebe a cena já populada para coletar os colisores sólidos.
         this.cameraControls = new CameraControls(this.camera, this.input, this.scene);

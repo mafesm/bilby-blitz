@@ -14,6 +14,7 @@ import { criarPlataformaPedra } from './components/criarPlataformaPedra.js';
 import { criarPlataformaVerde } from './components/criarPlataformaVerde.js';
 import { criarBandeira } from './components/criarBandeira.js';
 import { criarPoco } from './components/criarPoco.js';
+import { criarTribalMaskGuy } from './components/criarTribalMaskGuy.js';
 import { criarCampoGrama } from './components/criarGrama.js';
 import { getMaterials } from './materials.js';
 import { ajustarTexturaBloco } from './texturasCenario.js';
@@ -172,6 +173,31 @@ export function createEnvironment(scene) {
     // Um único apoio verde centralizado no poço de 20 unidades.
     fase.add(criarPlataformaVerde(66, GROUND_Y + 0.6, -75));
     fase.add(criarBandeira(POSICAO_BANDEIRA.x, POSICAO_BANDEIRA.z));
+    const pocoInicial = ABERTURAS[0];
+    const rotasTribal = [
+        {
+            inicio: {
+                x: pocoInicial.minX + 1,
+                z: (pocoInicial.minZ + pocoInicial.maxZ) / 2
+            },
+            fim: {
+                x: pocoInicial.maxX - 1,
+                z: (pocoInicial.minZ + pocoInicial.maxZ) / 2
+            }
+        },
+        {
+            orbita: { x: 66, z: -75, raio: 2.2 }
+        }
+    ];
+    const personagensDosPocos = rotasTribal.map((rota) => {
+        const personagem = criarTribalMaskGuy(rota);
+        fase.add(personagem);
+        return personagem;
+    });
+    fase.userData.atualizar = (delta) => {
+        personagensDosPocos.forEach((personagem) => personagem.userData.atualizar(delta));
+    };
+    fase.userData.personagensPerigosos = personagensDosPocos;
 
     adicionarDecoracao(fase);
     scene.add(fase);
