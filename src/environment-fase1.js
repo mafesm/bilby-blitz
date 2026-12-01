@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GROUND_Y, SCENE_BACKGROUND_COLOR } from './config.js';
-import { ABERTURAS, LIMITES_TERRENO, TRECHOS_PERCURSO, ESPESSURA_PISO, POSICAO_BANDEIRA, dentroDaAbertura, direcaoPercursoEm } from './fase.js';
+import { ABERTURAS, LIMITES_TERRENO, TRECHOS_PERCURSO, PROFUNDIDADE_POCO, ESPESSURA_PISO, POSICAO_BANDEIRA, dentroDaAbertura, direcaoPercursoEm } from './fase.js';
 import { criarArvore } from './components/criarArvore.js';
 import { criarArvoreTresCones } from './components/criarArvoreTresCones.js';
 import { criarPedra } from './components/criarPedra.js';
@@ -14,11 +14,14 @@ import { criarPlataformaPedra } from './components/criarPlataformaPedra.js';
 import { criarPlataformaVerde } from './components/criarPlataformaVerde.js';
 import { criarBandeira } from './components/criarBandeira.js';
 import { criarPoco } from './components/criarPoco.js';
+import { criarTribalMaskGuy } from './components/criarTribalMaskGuy.js';
 import { criarCampoGrama } from './components/criarGrama.js';
 import { getMaterials } from './materials.js';
 import { ajustarTexturaBloco } from './texturasCenario.js';
 
 const geometriaBloco = new THREE.BoxGeometry(1, 1, 1);
+const geometriaFolhaPantano = new THREE.CylinderGeometry(0.5, 0.5, 0.05, 8);
+const materialFolhaPantano = new THREE.MeshStandardMaterial({ color: 0x3f7a3a, flatShading: true });
 
 function criarBloco(material, largura, altura, comprimento, x, y, z) {
     const geometria = material.map
@@ -49,7 +52,16 @@ function colocarCaixa(fase, caixa, x, baseY, z) {
 export function createEnvironment(scene) {
     const fase = new THREE.Group();
     fase.name = 'fase-percurso-em-L';
-    scene.fog = new THREE.Fog(SCENE_BACKGROUND_COLOR, 30, 65);
+    const skybox = new THREE.CubeTextureLoader()
+    .setPath('/assets/skybox/')
+    .load(['right.png', 'left.png', 'up.png', 'down.png', 'front.png', 'back.png']);
+    skybox.colorSpace = THREE.SRGBColorSpace;
+    skybox.magFilter = THREE.NearestFilter;
+    skybox.minFilter = THREE.NearestFilter;
+    skybox.generateMipmaps = false;
+    scene.background = skybox;
+    // Skybox: "PSX Sky Sampler" por Munchkin Gaming (https://munchkin-jonesy.itch.io)
+    scene.fog = new THREE.Fog(0x9aa9b5, 45, 110);
     const materiais = getMaterials();
 
     // Divide o terreno nas bordas de todos os poços e omite as células abertas.
@@ -67,7 +79,10 @@ export function createEnvironment(scene) {
                 zs[j + 1] - zs[j], x, GROUND_Y - ESPESSURA_PISO / 2, z));
         }
     }
-    for (const abertura of ABERTURAS) fase.add(criarPoco(abertura));
+    for (const abertura of ABERTURAS) {
+        fase.add(criarPoco(abertura));
+        fase.add(criarPantano(abertura));
+    }
 
     // Contorno do L: abre a lateral direita só na curva e fecha a frente antiga.
     const barreiras = [
@@ -158,10 +173,107 @@ export function createEnvironment(scene) {
     // Um único apoio verde centralizado no poço de 20 unidades.
     fase.add(criarPlataformaVerde(66, GROUND_Y + 0.6, -75));
     fase.add(criarBandeira(POSICAO_BANDEIRA.x, POSICAO_BANDEIRA.z));
+    const pocoInicial = ABERTURAS[0];
+    const rotasTribal = [
+        {
+            inicio: {
+                x: pocoInicial.minX + 1,
+                z: (pocoInicial.minZ + pocoInicial.maxZ) / 2
+            },
+            fim: {
+                x: pocoInicial.maxX - 1,
+                z: (pocoInicial.minZ + pocoInicial.maxZ) / 2
+            }
+        },
+        {
+            orbita: { x: 66, z: -75, raio: 2.2 }
+        }
+    ];
+    const personagensDosPocos = rotasTribal.map((rota) => {
+        const personagem = criarTribalMaskGuy(rota);
+        fase.add(personagem);
+        return personagem;
+    });
+    fase.userData.atualizar = (delta) => {
+        personagensDosPocos.forEach((personagem) => personagem.userData.atualizar(delta));
+    };
+    fase.userData.personagensPerigosos = personagensDosPocos;
 
     adicionarDecoracao(fase);
     scene.add(fase);
     return fase;
+}
+
+function criarPantano(abertura) {
+    const largura = abertura.maxX - abertura.minX;
+    const comprimento = abertura.maxZ - abertura.minZ;
+    const centroX = (abertura.minX + abertura.maxX) / 2;
+    const centroZ = (abertura.minZ + abertura.maxZ) / 2;
+    const yAgua = GROUND_Y - PROFUNDIDADE_POCO + 0.5;
+    const agua = new THREE.Mesh(
+        new THREE.PlaneGeometry(largura, comprimento),
+        new THREE.MeshLambertMaterial({
+            color: 0x28351d,
+            transparent: true,
+            opacity: 0.92
+        })
+    );
+    agua.rotation.x = -Math.PI / 2;
+    agua.position.set(centroX, yAgua, centroZ);
+    agua.onBeforeRender = () => {
+        const t = performance.now() / 1000;
+        agua.material.opacity = 0.9 + Math.sin(t * 1.5) * 0.04;
+        agua.material.color.setHSL(0.24, 0.42, 0.14 + Math.sin(t * 0.8) * 0.008);
+    };
+    const pantano = new THREE.Group();
+    pantano.add(agua);
+
+    const quantidadeFolhas = Math.max(3, Math.floor(largura * comprimento / 12));
+    for (let i = 0; i < quantidadeFolhas; i++) {
+        const folha = new THREE.Mesh(geometriaFolhaPantano, materialFolhaPantano);
+        const escala = 0.6 + Math.random() * 0.8;
+        folha.scale.set(escala, 1, escala);
+        folha.position.set(
+            centroX + (Math.random() - 0.5) * (largura - 1),
+            yAgua + 0.03,
+            centroZ + (Math.random() - 0.5) * (comprimento - 1)
+        );
+        pantano.add(folha);
+    }
+
+    const geometriaBolha = new THREE.SphereGeometry(0.15, 6, 4);
+    const materialBolha = new THREE.MeshBasicMaterial({
+        color: 0x9be3a0,
+        transparent: true,
+        opacity: 0.7
+    });
+    const quantidadeBolhas = Math.max(6, Math.floor(largura * comprimento / 6));
+    const bolhas = new THREE.InstancedMesh(geometriaBolha, materialBolha, quantidadeBolhas);
+    bolhas.frustumCulled = false;
+    const dadosBolhas = Array.from({ length: quantidadeBolhas }, () => ({
+        x: centroX + (Math.random() - 0.5) * (largura - 1),
+        z: centroZ + (Math.random() - 0.5) * (comprimento - 1),
+        fase: Math.random(),
+        velocidade: 0.3 + Math.random() * 0.4
+    }));
+    const matrizBolha = new THREE.Matrix4();
+    const posicaoBolha = new THREE.Vector3();
+    const rotacaoBolha = new THREE.Quaternion();
+    const escalaBolha = new THREE.Vector3();
+    bolhas.onBeforeRender = () => {
+        const t = performance.now() / 1000;
+        dadosBolhas.forEach((dado, i) => {
+            const progresso = (t * dado.velocidade + dado.fase) % 1;
+            const escala = progresso < 0.85 ? progresso / 0.85 : 0;
+            posicaoBolha.set(dado.x, yAgua + 0.05, dado.z);
+            escalaBolha.set(escala, escala * 0.6, escala);
+            matrizBolha.compose(posicaoBolha, rotacaoBolha, escalaBolha);
+            bolhas.setMatrixAt(i, matrizBolha);
+        });
+        bolhas.instanceMatrix.needsUpdate = true;
+    };
+    pantano.add(bolhas);
+    return pantano;
 }
 
 function foraDoCaminho(x, z, margem) {
@@ -173,17 +285,32 @@ function foraDoCaminho(x, z, margem) {
 function sortearPosicao(lado, margem) {
     // As faixas abrangem também o entorno do novo braço do percurso.
     for (let tentativa = 0; tentativa < 1000; tentativa++) {
-        const x = lado < 0 ? -8 - Math.random() * 47 : 8 + Math.random() * 95;
-        const z = -123 + Math.random() * 175;
+        // Amplia um pouco a borda oeste (minX) sem aumentar muito a quantidade total.
+        const x = lado < 0 ? -8 - Math.random() * 110 : 8 + Math.random() * 140;
+        const z = -190 + Math.random() * 300;
         if (foraDoCaminho(x, z, margem)) return { x, z };
     }
     return { x: lado * 20, z: 15 };
 }
 
+function sortearPertoDoCaminho(alcance, margem) {
+    for (let tentativa = 0; tentativa < 1000; tentativa++) {
+        const trecho = TRECHOS_PERCURSO[Math.floor(Math.random() * TRECHOS_PERCURSO.length)];
+        const minX = Math.max(LIMITES_TERRENO.minX, trecho.minX - alcance);
+        const maxX = Math.min(LIMITES_TERRENO.maxX, trecho.maxX + alcance);
+        const minZ = Math.max(LIMITES_TERRENO.minZ, trecho.minZ - alcance);
+        const maxZ = Math.min(LIMITES_TERRENO.maxZ, trecho.maxZ + alcance);
+        const x = minX + Math.random() * (maxX - minX);
+        const z = minZ + Math.random() * (maxZ - minZ);
+        if (foraDoCaminho(x, z, margem)) return { x, z };
+    }
+    return { x: LIMITES_TERRENO.minX + 1, z: LIMITES_TERRENO.maxZ - 1 };
+}
+
 function adicionarDecoracao(fase) {
     const arvores = [];
     for (const lado of [-1, 1]) {
-        for (let i = 0; i < 30; i++) {
+        for (let i = 0; i < 60; i++) {
             let posicao;
             for (let tentativa = 0; tentativa < 1000; tentativa++) {
                 const candidata = sortearPosicao(lado, 3);
@@ -201,11 +328,16 @@ function adicionarDecoracao(fase) {
             });
             fase.add(arvore);
         }
-        for (let i = 0; i < 20; i++) {
+        for (let i = 0; i < 35; i++) {
             const { x, z } = sortearPosicao(lado, 2);
             fase.add(criarPedra(x, z));
         }
-        const gramas = Array.from({ length: 2000 }, () => sortearPosicao(lado, 0.8));
-        fase.add(criarCampoGrama(gramas));
     }
+
+    // Camada densa perto do caminho + camada rala até o limite da fog.
+    const gramas = [
+        ...Array.from({ length: 9000 }, () => sortearPertoDoCaminho(40, 0.8)),
+        ...Array.from({ length: 9000 }, () => sortearPertoDoCaminho(115, 0.8))
+    ];
+    fase.add(criarCampoGrama(gramas));
 }
