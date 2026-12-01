@@ -18,7 +18,7 @@ export const ABERTURAS = [
     { minX: 56, maxX: 76, minZ: -80, maxZ: -70 }
 ];
 
-export const LIMITES_TERRENO = { minX: -200, maxX: 110, minZ: -130, maxZ: 60 };
+export const LIMITES_TERRENO = { minX: -200, maxX: 210, minZ: -200, maxZ: 120 };
 export const PROFUNDIDADE_POCO = 5.5;
 export const ESPESSURA_PISO = 0.6;
 export const POSICAO_BANDEIRA = { x: 85, z: -75 };

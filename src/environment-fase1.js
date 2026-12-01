@@ -286,17 +286,31 @@ function sortearPosicao(lado, margem) {
     // As faixas abrangem também o entorno do novo braço do percurso.
     for (let tentativa = 0; tentativa < 1000; tentativa++) {
         // Amplia um pouco a borda oeste (minX) sem aumentar muito a quantidade total.
-        const x = lado < 0 ? -8 - Math.random() * 57 : 8 + Math.random() * 95;
-        const z = -123 + Math.random() * 175;
+        const x = lado < 0 ? -8 - Math.random() * 110 : 8 + Math.random() * 140;
+        const z = -190 + Math.random() * 300;
         if (foraDoCaminho(x, z, margem)) return { x, z };
     }
     return { x: lado * 20, z: 15 };
 }
 
+function sortearPertoDoCaminho(alcance, margem) {
+    for (let tentativa = 0; tentativa < 1000; tentativa++) {
+        const trecho = TRECHOS_PERCURSO[Math.floor(Math.random() * TRECHOS_PERCURSO.length)];
+        const minX = Math.max(LIMITES_TERRENO.minX, trecho.minX - alcance);
+        const maxX = Math.min(LIMITES_TERRENO.maxX, trecho.maxX + alcance);
+        const minZ = Math.max(LIMITES_TERRENO.minZ, trecho.minZ - alcance);
+        const maxZ = Math.min(LIMITES_TERRENO.maxZ, trecho.maxZ + alcance);
+        const x = minX + Math.random() * (maxX - minX);
+        const z = minZ + Math.random() * (maxZ - minZ);
+        if (foraDoCaminho(x, z, margem)) return { x, z };
+    }
+    return { x: LIMITES_TERRENO.minX + 1, z: LIMITES_TERRENO.maxZ - 1 };
+}
+
 function adicionarDecoracao(fase) {
     const arvores = [];
     for (const lado of [-1, 1]) {
-        for (let i = 0; i < 30; i++) {
+        for (let i = 0; i < 60; i++) {
             let posicao;
             for (let tentativa = 0; tentativa < 1000; tentativa++) {
                 const candidata = sortearPosicao(lado, 3);
@@ -314,11 +328,16 @@ function adicionarDecoracao(fase) {
             });
             fase.add(arvore);
         }
-        for (let i = 0; i < 20; i++) {
+        for (let i = 0; i < 35; i++) {
             const { x, z } = sortearPosicao(lado, 2);
             fase.add(criarPedra(x, z));
         }
-        const gramas = Array.from({ length: 2000 }, () => sortearPosicao(lado, 0.8));
-        fase.add(criarCampoGrama(gramas));
     }
+
+    // Camada densa perto do caminho + camada rala até o limite da fog.
+    const gramas = [
+        ...Array.from({ length: 9000 }, () => sortearPertoDoCaminho(40, 0.8)),
+        ...Array.from({ length: 9000 }, () => sortearPertoDoCaminho(115, 0.8))
+    ];
+    fase.add(criarCampoGrama(gramas));
 }
