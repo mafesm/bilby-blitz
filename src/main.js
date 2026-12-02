@@ -22,6 +22,7 @@ class Game {
     constructor() {
         this.clock = new THREE.Clock();
         this.gameState = new GameState();
+        this.jogoIniciado = false;
         this.scoreManager = new ScoreManager();
         this.cobras = [];
         this.tempoImuneDano = 0;
@@ -36,6 +37,17 @@ class Game {
     animate() {
         requestAnimationFrame(this.animate.bind(this)); // Chamar a função animate novamente para criar um loop de animação.
         const deltaTime = Math.min(this.clock.getDelta(), 0.1);
+        if (!this.jogoIniciado) {
+            if (this.input.isPressed('Enter')) {
+                this.jogoIniciado = true;
+                this.hud.fecharTelaInicial();
+                this.input.onBlur();
+            } else {
+                this.input.endFrame();
+                this.renderer.render(this.scene, this.camera);
+                return;
+            }
+        }
         if (this.input.isPressed('KeyP') || this.input.isPressed('Escape')) {
             if (this.gameState.state === 'playing') this.gameState.transitionTo('paused');
             else if (this.gameState.state === 'paused') this.gameState.transitionTo('playing');
@@ -213,6 +225,7 @@ class Game {
         // Pointer Lock. Ordem obrigatória: SceneBase -> Input -> CameraControls.
         this.input = new Input(this.renderer.domElement);
         this.hud = new Hud();
+        this.hud.mostrarTelaInicial();
         this.hud.atualizarVidas(this.scoreManager.lives);
         this.painelPontos = document.getElementById('score');
         this.painelMensagem = document.getElementById('phase-message');
@@ -226,7 +239,8 @@ class Game {
                 this.painelMensagem.textContent = estado === 'victory'
                     ? this.mensagemFinal()
                     : 'Suas vidas acabaram.';
-                this.hud.mostrarFimDeJogo(this.scoreManager.points, estado);
+                if (estado === 'victory') this.hud.mostrarVitoria(this.scoreManager.points);
+                else this.hud.mostrarFimDeJogo(this.scoreManager.points);
             }
         });
         this.scene.addEventListener('queda', ({ penalidade }) => {

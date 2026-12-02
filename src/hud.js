@@ -1,14 +1,22 @@
 export class Hud {
     constructor() {
         this.painelVidas = document.getElementById('lives');
+        this.painelInicio = document.getElementById('start-screen');
         this.painelFim = document.getElementById('game-over');
+        this.painelVitoria = document.getElementById('victory');
         this.tituloFim = document.getElementById('game-over-title');
         this.pontuacaoFinal = document.getElementById('final-score');
+        this.pontuacaoVitoria = document.getElementById('victory-score');
         this.botaoReiniciar = document.getElementById('restart');
+        this.botaoReiniciarAposVitoria = document.getElementById('restart-after-victory');
         this.painelMascara = this.criarPainel(108, 'right');
         this.painelSpeedrun = this.criarPainel(108, 'left');
+        this.painelInicio.addEventListener('cancel', (evento) => evento.preventDefault());
         this.painelFim.addEventListener('cancel', (evento) => evento.preventDefault());
-        this.botaoReiniciar.addEventListener('click', () => window.location.reload());
+        this.painelVitoria.addEventListener('cancel', (evento) => evento.preventDefault());
+        const reiniciar = () => window.location.reload();
+        this.botaoReiniciar.addEventListener('click', reiniciar);
+        this.botaoReiniciarAposVitoria.addEventListener('click', reiniciar);
     }
 
     // Painel no mesmo estilo dos de #score/#lives, criado por JS para não mexer no index.html.
@@ -42,10 +50,24 @@ export class Hud {
         this.painelVidas.textContent = `Vidas: ${vidas}`;
     }
 
+    mostrarTelaInicial() {
+        this.painelInicio.showModal();
+    }
+
+    fecharTelaInicial() {
+        this.painelInicio.close();
+    }
+
     mostrarFimDeJogo(pontos, estado = 'defeat') {
         this.tituloFim.textContent = estado === 'victory' ? 'Vitória!' : 'Fim de jogo';
         this.pontuacaoFinal.textContent = `Pontuação final: ${pontos}`;
         this.painelFim.showModal();
         this.botaoReiniciar.focus();
+    }
+
+    mostrarVitoria(pontos) {
+        this.pontuacaoVitoria.textContent = `Pontos: ${pontos}`;
+        this.painelVitoria.showModal();
+        this.botaoReiniciarAposVitoria.focus();
     }
 }
