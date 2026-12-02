@@ -10,13 +10,16 @@ import { Input } from './input.js';
 import { Combate } from './combat.js';
 import { createEnvironment } from './environment-fase1.js';
 import { chegouAoFinal } from './fase.js';
-import { META_PONTOS_SPEEDRUN, VELOCIDADE_INVULNERAVEL, RAIO_CONTATO_INVULNERAVEL, DURACAO_IMUNIDADE_DANO } from './config.js';
+import { META_PONTOS_SPEEDRUN, VELOCIDADE_INVULNERAVEL, RAIO_CONTATO_INVULNERAVEL, DURACAO_IMUNIDADE_DANO, RAIO_COLETA_FRUTA, ALTURA_COLETA_FRUTA, SCORE, GROUND_Y, FRUTA_TAMANHO, GRAVIDADE_FRUTA, IMPULSO_SUBIDA_FRUTA, IMPULSO_LATERAL_FRUTA } from './config.js';
 import { GameState } from './gameState.js';
 import { ScoreManager } from './scoreManager.js';
 import { Hud } from './hud.js';
 import { PoderMascara } from './maskPower.js';
 import { Speedrun, formatarTempo } from './speedrun.js';
 import * as THREE from 'three';
+import { criarFruta, carregarModeloFruta } from './components/criarFruta.js';
+import { resolverMovimento } from './collision.js';
+import { Opcoes } from './opcoes.js';
 
 class Game {
     constructor() {
@@ -31,6 +34,13 @@ class Game {
         this.atualizarMascara = null;
         this.poderMascara = new PoderMascara({ aoMudar: (poder) => this.hud?.atualizarMascara(poder) });
         this.speedrun = new Speedrun({ metaPontos: META_PONTOS_SPEEDRUN });
+        this.frutas = [];
+        this.posicaoMascote = new THREE.Vector3();
+        this.posicaoFruta = new THREE.Vector3();
+        this.logFrutas = 0;
+        this.posicaoDesejada = new THREE.Vector3();
+        this.deslocamentoMascote = new THREE.Vector3(0, 1.1, 0);
+        this.raycaster = new THREE.Raycaster();
         this.init();
     }
     animate() {
@@ -47,10 +57,13 @@ class Game {
             const atacar = this.input.isPressed('KeyX');
             this.cameraControls.multiplicadorVelocidade = this.poderMascara.invulneravel ? VELOCIDADE_INVULNERAVEL : 1;
             this.cameraControls.update(deltaTime);
+            this.verificarColetaFrutas();
+            this.atualizarFrutas(deltaTime);
             if (this.gameState.state === 'playing') this.verificarContatoTribal(deltaTime);
             // Uma queda pode encerrar a partida durante a atualização dos controles.
             if (this.gameState.state === 'playing') {
                 this.combate?.atualizar(deltaTime, atacar && this.cameraControls.target === this.mascote);
+                
 
                 if (this.poderMascara.invulneravel && this.cameraControls.target === this.mascote) {
                     this.combate?.quebrarAoContato(RAIO_CONTATO_INVULNERAVEL);
@@ -76,16 +89,112 @@ class Game {
         this.input.endFrame();
         this.renderer.render(this.scene, this.camera);
     }
-    // --- Caixas especiais -------------------------------------------------
-    // Chamado pelo Combate para toda caixa/alvo quebrado; cada tipo faz o seu efeito.
+
     aoQuebrarCaixa(objeto) {
-        if (this.gameState.state !== 'playing') return;
-        switch (objeto.userData.tipo) {
-            case 'vida': this.ganharVida(); break;
-            case 'mascara': this.poderMascara.adicionarStack(); break;
-            case 'relogio': this.speedrun.iniciar(); break;
+    this.soltarFrutas(objeto);
+    if (this.gameState.state !== 'playing') return;
+    switch (objeto.userData.tipo) {
+        case 'vida': this.ganharVida(); break;
+        case 'mascara': this.poderMascara.adicionarStack(); break;
+        case 'relogio': this.speedrun.iniciar(); break;
+    }
+}
+
+    soltarFrutas(caixa) {
+    const quantidade = caixa.userData.frutas ?? 0;
+    if (quantidade === 0) return;
+
+    const centro = caixa.getWorldPosition(new THREE.Vector3());
+    // Tudo em que a fruta pode pousar: sem a própria caixa, as frutas e objetos escondidos.
+    const obstaculos = this.scene.children.filter(
+        (o) => o !== caixa && !o.userData.fruta && o.visible
+    );
+    // Paredes sólidas do cenário, sem a caixa que acabou de quebrar (a fruta nasce dentro dela).
+    const colisores = this.cameraControls.colisores.filter((c) => c.objeto !== caixa);
+
+    for (let i = 0; i < quantidade; i++) {
+        const fruta = criarFruta();
+        if (!fruta) return; // modelo ainda não carregou
+
+        const angulo = (i / quantidade) * Math.PI * 2;
+        const x = centro.x + Math.cos(angulo) * 0.5;
+        const z = centro.z + Math.sin(angulo) * 0.5;
+        const y = centro.y + 0.5;
+        fruta.position.set(x, y, z);
+
+        // A fruta para em cima do que estiver embaixo dela (chão, plataforma ou outra caixa).
+        fruta.userData.chaoY = this.alturaChao(x, y, z, obstaculos) + FRUTA_TAMANHO / 2;
+        fruta.userData.velocidade = new THREE.Vector3(
+            Math.cos(angulo) * IMPULSO_LATERAL_FRUTA,
+            IMPULSO_SUBIDA_FRUTA,
+            Math.sin(angulo) * IMPULSO_LATERAL_FRUTA
+        );
+        fruta.userData.colisores = colisores;
+        this.scene.add(fruta);
+        this.frutas.push(fruta);
+    }
+}
+
+// Altura da superfície mais próxima embaixo do ponto (x, y, z).
+alturaChao(x, y, z, obstaculos) {
+    this.raycaster.set(new THREE.Vector3(x, y, z), new THREE.Vector3(0, -1, 0));
+    const acerto = this.raycaster.intersectObjects(obstaculos, true)[0];
+    return acerto ? acerto.point.y : GROUND_Y;
+}
+
+// Gravidade, colisão com paredes e animação das frutas. Chamado a cada frame durante a partida.
+atualizarFrutas(delta) {
+    const raio = FRUTA_TAMANHO / 2;
+
+    for (const fruta of this.frutas) {
+        fruta.userData.mixer?.update(delta);
+
+        const velocidade = fruta.userData.velocidade;
+        if (!velocidade) continue;
+
+        velocidade.y -= GRAVIDADE_FRUTA * delta;
+        this.posicaoDesejada.copy(fruta.position).addScaledVector(velocidade, delta);
+
+        // Paredes: bloqueia o movimento lateral e devolve a fruta com um quique fraco.
+        const colisores = fruta.userData.colisores;
+        if (colisores) {
+            const pesY = fruta.position.y - raio;
+            const resolvida = resolverMovimento(fruta.position, this.posicaoDesejada, colisores, raio, pesY);
+            if (resolvida.x !== this.posicaoDesejada.x) velocidade.x *= -0.3;
+            if (resolvida.z !== this.posicaoDesejada.z) velocidade.z *= -0.3;
+            this.posicaoDesejada.x = resolvida.x;
+            this.posicaoDesejada.z = resolvida.z;
+        }
+        fruta.position.copy(this.posicaoDesejada);
+
+        if (fruta.position.y <= fruta.userData.chaoY) {
+            fruta.position.y = fruta.userData.chaoY;
+            fruta.userData.velocidade = null; // parada no chão
         }
     }
+}
+
+verificarColetaFrutas() {
+    if (!this.mascote || this.frutas.length === 0) return;
+    this.mascote.getWorldPosition(this.posicaoMascote).add(this.deslocamentoMascote);
+
+    for (let i = this.frutas.length - 1; i >= 0; i--) {
+        const fruta = this.frutas[i];
+        fruta.getWorldPosition(this.posicaoFruta);
+
+        const dx = this.posicaoFruta.x - this.posicaoMascote.x;
+        const dz = this.posicaoFruta.z - this.posicaoMascote.z;
+        const dy = Math.abs(this.posicaoFruta.y - this.posicaoMascote.y);
+        if (Math.hypot(dx, dz) > RAIO_COLETA_FRUTA || dy > ALTURA_COLETA_FRUTA) continue;
+
+        this.frutas.splice(i, 1);
+        this.scene.remove(fruta);
+        const vidasGanhas = this.scoreManager.collectFruit();
+        this.atualizarPainelPontos(SCORE.PONTOS_FRUTA);
+        this.hud.atualizarFrutas(this.scoreManager.fruits);
+        if (vidasGanhas > 0) this.hud.atualizarVidas(this.scoreManager.lives);
+    }
+}
 
     ganharVida() {
         this.scoreManager.gainLife();
@@ -213,6 +322,24 @@ class Game {
         // Pointer Lock. Ordem obrigatória: SceneBase -> Input -> CameraControls.
         this.input = new Input(this.renderer.domElement);
         this.hud = new Hud();
+        this.pausadoPorOpcoes = false;
+        this.opcoes = new Opcoes({
+            podeAbrir: () => this.gameState.state === 'playing' || this.gameState.state === 'paused',
+            aoAbrir: () => {
+                // Evita tecla "presa" ao abrir o menu e pausa a partida enquanto ele estiver aberto.
+                this.input.keys.clear();
+                this.input.pressedKeys.clear();
+                this.pausadoPorOpcoes = this.gameState.transitionTo('paused');
+            },
+            aoFechar: () => {
+                if (this.pausadoPorOpcoes) this.gameState.transitionTo('playing');
+                this.pausadoPorOpcoes = false;
+            },
+            aoMudar: ({ cameraMouse }) => {
+                this.input.definirMouseCamera(cameraMouse);
+                if (!cameraMouse) this.cameraControls?.restaurarCameraPadrao();
+            }
+        });
         this.hud.atualizarVidas(this.scoreManager.lives);
         this.painelPontos = document.getElementById('score');
         this.painelMensagem = document.getElementById('phase-message');
@@ -242,10 +369,16 @@ class Game {
         setupLightControls(lights);
         this.fase = createEnvironment(this.scene);
 
+        carregarModeloFruta().catch((erro) => console.error('Não foi possível carregar a fruta.', erro));
+
         // A câmera recebe a cena já populada para coletar os colisores sólidos.
         this.cameraControls = new CameraControls(this.camera, this.input, this.scene);
         loadMascot(this.scene).then((mascot) => {
             this.mascote = mascot;
+            // Distância entre a posição do mascote e o centro real do corpo (mesma ideia do Combate).
+            this.deslocamentoMascote = new THREE.Box3().setFromObject(mascot)
+            .getCenter(new THREE.Vector3())
+            .sub(mascot.getWorldPosition(new THREE.Vector3()));
             this.cameraControls.setTarget(mascot);
             this.combate = new Combate(this.scene, mascot, {
                 aoPontuar: (pontos, objeto) => {
