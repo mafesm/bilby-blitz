@@ -91,6 +91,7 @@ class Game {
         }
 
         if (this.gameState.state !== 'paused') this.animacoes?.atualizar(deltaTime);
+        if (this.gameState.state === 'victory') this.flutuarMascaraFinal();
         this.input.endFrame();
         this.renderer.render(this.scene, this.camera);
     }
@@ -208,6 +209,12 @@ verificarColetaFrutas() {
         this.hud.atualizarVidas(this.scoreManager.lives);
     }
 
+    // Na cena final a máscara flutua para cima e para baixo ao lado do Bilby.
+    flutuarMascaraFinal() {
+        if (this.alturaBaseMascaraFinal === undefined || !this.mascara) return;
+        this.mascara.position.y = this.alturaBaseMascaraFinal
+            + 0.25 * Math.sin(this.clock.elapsedTime * 3);
+    }
     // Tempo, poder da máscara e aparência da máscara, a cada frame.
     atualizarPoderes(deltaTime) {
         this.poderMascara.atualizar(deltaTime);
@@ -379,16 +386,34 @@ atualizarAnimacaoBilby() {
                 this.painelMensagem.textContent = 'Pausado';
             } else if (estado === 'playing') {
                 this.painelMensagem.textContent = '';
-            } else {
-                if (this.mascote) this.mascote.visible = true; // não deixa o Bilby invisível no fim
+                        } else {
+                if (this.mascote) {
+                    this.mascote.visible = true;  // não deixa o Bilby invisível no fim
+                    if (estado === 'victory') {
+                        // Vira de frente para a câmera para a dança aparecer.
+                        const dx = this.camera.position.x - this.mascote.position.x;
+                        const dz = this.camera.position.z - this.mascote.position.z;
+                        this.mascote.rotation.y = Math.atan2(dx, dz) + Math.PI;
+                        // Máscara ativa: vai para o lado do Bilby, já virada para a câmera.
+                        if (this.mascaraAtiva && this.atualizarMascara && this.mascara) {
+                            this.atualizarMascara.reiniciar();
+                            this.atualizarMascara(0);
+                            const mx = this.camera.position.x - this.mascara.position.x;
+                            const mz = this.camera.position.z - this.mascara.position.z;
+                            this.mascara.rotation.y = Math.atan2(mx, mz) + Math.PI;
+                            this.alturaBaseMascaraFinal = this.mascara.position.y;
+                        }
+                    }
+                }
                 if (estado === 'victory') this.animacoes?.vitoria();
-                else this.animacoes?.derrota();  
+                else this.animacoes?.derrota();
                 this.painelMensagem.textContent = estado === 'victory'
                     ? this.mensagemFinal()
                     : 'Suas vidas acabaram.';
                 this.hud.mostrarFimDeJogo(this.scoreManager.points, estado);
             }
         });
+
         this.scene.addEventListener('queda', ({ penalidade }) => {
             if (this.gameState.state !== 'playing') return;
             // A máscara anula a "morte": sem perder vida nem pontos. A queda ainda

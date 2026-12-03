@@ -52,7 +52,7 @@ export class Hud {
     mostrarFimDeJogo(pontos, estado = 'defeat') {
         this.tituloFim.textContent = estado === 'victory' ? 'Vitória!' : 'Fim de jogo';
         this.pontuacaoFinal.textContent = `Pontuação final: ${pontos}`;
-        this.painelFim.showModal();
+        this.painelFim.show();
         this.botaoReiniciar.focus();
     }
 }
