@@ -65,3 +65,13 @@ export const LIMITE_PITCH_MAXIMO = Math.PI / 3;
 // Velocidade de rotação suave do personagem em direção ao movimento. Valor > 0
 // usado no fator de interpolação exponencial 1 - exp(-VELOCIDADE_ROTACAO_PERSONAGEM * dt).
 export const VELOCIDADE_ROTACAO_PERSONAGEM = 10;
+
+// Frutinhas que caem das caixas quebradas.
+export const FRUTA_TAMANHO = 0.9;      // altura da fruta, em unidades
+export const RAIO_COLETA_FRUTA = 1.1;  // distância para coletar, em unidades
+
+// Física das frutas soltas pelas caixas.
+export const GRAVIDADE_FRUTA = 25;
+export const IMPULSO_SUBIDA_FRUTA = 4.5;   // velocidade para cima ao sair da caixa
+export const IMPULSO_LATERAL_FRUTA = 1.5;  // espalhamento lateral ao sair da caixa
+export const ALTURA_COLETA_FRUTA = 1.4;    // diferença vertical máxima para coletar

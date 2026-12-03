@@ -98,6 +98,13 @@ export class CameraControls {
         }
     }
 
+    // Volta a câmera ao enquadramento padrão, sem desvio causado pelo mouse.
+    restaurarCameraPadrao() {
+    this.desvioYaw = 0;
+    const pitchPadrao = Math.asin(this.cameraOffset.y / this.raioOrbital);
+    this.pitch = THREE.MathUtils.clamp(pitchPadrao, LIMITE_PITCH_MINIMO, LIMITE_PITCH_MAXIMO);
+    }
+
     posicionarCameraOrbital() {
         const alvo = this.target.position;
         const offset = new THREE.Vector3(

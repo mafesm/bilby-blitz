@@ -54,23 +54,25 @@
     }
 
     #game-over {
-      width: min(360px, calc(100vw - 64px));
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      margin: 0;
+      width: min(320px, calc(100vw - 64px));
       box-sizing: border-box;
-      padding: 32px;
+      padding: 16px 24px;
       border: 2px solid #e9b44c;
       border-radius: 16px;
       color: #fff;
-      background: #182b24;
+      background: rgb(24 43 36 / 92%);
       text-align: center;
       font: 18px sans-serif;
     }
 
-    #game-over::backdrop {
-      background: rgb(0 0 0 / 70%);
-    }
-
     #game-over h1 {
-      margin-top: 0;
+      margin: 0 0 8px;
+      font-size: 26px;
     }
 
     #restart {
@@ -94,7 +96,7 @@
 <body>
   <!-- Área reservada para a cena 3D e a interface do jogo. -->
   <main id="game"></main>
-  <div id="controls-help">G: câmera livre | Mascote: WASD + Espaço (de novo no ar: pulo duplo; solte para pulo curto) | X: golpear (no ar: estende o planeio) | Câmera livre: WASD, Q/E e setas | P/Esc: pausar</div>
+  <div id="controls-help">G: câmera livre | Mascote: WASD + Espaço (de novo no ar: pulo duplo; solte para pulo curto) | X: golpear (no ar: estende o planeio) | Câmera livre: WASD, Q/E e setas | P/Esc: pausar| O: opções</div>
   <div id="score" role="status" aria-live="polite">Pontos: 0</div>
   <div id="lives" role="status" aria-live="polite"></div>
   <div id="phase-message" role="status" aria-live="polite"></div>

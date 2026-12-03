@@ -22,5 +22,6 @@ export function criarBandeira(x, z) {
     tecido.castShadow = true;
     bandeira.add(mastro, tecido);
     bandeira.position.set(x, GROUND_Y, z);
+    bandeira.rotation.y = -Math.PI / 2;
     return bandeira;
 }
