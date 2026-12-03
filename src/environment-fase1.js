@@ -186,7 +186,7 @@ export function createEnvironment(scene) {
             }
         },
         {
-            orbita: { x: 66, z: -75, raio: 2.2 }
+            orbita: { x: 66, z: -75, raio: 3.4 }
         }
     ];
     const personagensDosPocos = rotasTribal.map((rota) => {

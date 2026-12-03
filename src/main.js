@@ -20,6 +20,7 @@ import * as THREE from 'three';
 import { criarFruta, carregarModeloFruta } from './components/criarFruta.js';
 import { resolverMovimento } from './collision.js';
 import { Opcoes } from './opcoes.js';
+import { AnimacoesBilby } from './animacoes.js';
 
 class Game {
     constructor() {
@@ -39,8 +40,10 @@ class Game {
         this.posicaoFruta = new THREE.Vector3();
         this.logFrutas = 0;
         this.posicaoDesejada = new THREE.Vector3();
-        this.deslocamentoMascote = new THREE.Vector3(0, 1.1, 0);
+        this.deslocamentoMascote = new THREE.Vector3(0, 1.0, 0);
         this.raycaster = new THREE.Raycaster();
+        this.animacoes = null;
+        this.estadoAnimacao = { pulosNoAr: 1 };
         this.init();
     }
     animate() {
@@ -57,6 +60,7 @@ class Game {
             const atacar = this.input.isPressed('KeyX');
             this.cameraControls.multiplicadorVelocidade = this.poderMascara.invulneravel ? VELOCIDADE_INVULNERAVEL : 1;
             this.cameraControls.update(deltaTime);
+            this.atualizarAnimacaoBilby();
             this.verificarColetaFrutas();
             this.atualizarFrutas(deltaTime);
             if (this.gameState.state === 'playing') this.verificarContatoTribal(deltaTime);
@@ -86,6 +90,7 @@ class Game {
             }
         }
 
+        if (this.gameState.state !== 'paused') this.animacoes?.atualizar(deltaTime);
         this.input.endFrame();
         this.renderer.render(this.scene, this.camera);
     }
@@ -180,6 +185,8 @@ verificarColetaFrutas() {
 
     for (let i = this.frutas.length - 1; i >= 0; i--) {
         const fruta = this.frutas[i];
+        fruta.userData.nascimento ??= performance.now();
+        if (performance.now() - fruta.userData.nascimento < 700) continue; // dá tempo de aparecerem
         fruta.getWorldPosition(this.posicaoFruta);
 
         const dx = this.posicaoFruta.x - this.posicaoMascote.x;
@@ -223,6 +230,29 @@ verificarColetaFrutas() {
         const pulso = this.poderMascara.invulneravel ? 1 + 0.1 * Math.sin(this.clock.elapsedTime * 12) : 1;
         this.mascara.scale.setScalar((1 + 0.25 * (stacks - 1)) * pulso);
     }
+
+    // Escolhe a animação do Bilby pelo que ele está fazendo: no ar, parado ou andando.
+atualizarAnimacaoBilby() {
+    const anim = this.animacoes;
+    const controle = this.cameraControls;
+    if (!anim?.pronta || anim.manual || controle.target !== this.mascote) return;
+
+    const noChao = controle.onGround;
+    const pulosNoAr = controle.pulo.pulosNoArRestantes;
+    const gastouPuloDuplo = !noChao && pulosNoAr < this.estadoAnimacao.pulosNoAr;
+    this.estadoAnimacao.pulosNoAr = pulosNoAr;
+
+    if (anim.bloqueada) return; // golpe em andamento
+
+    if (!noChao) {
+        if (gastouPuloDuplo) anim.tocar('puloDuplo');
+        else if (anim.chaveAtual !== 'pular' && anim.chaveAtual !== 'puloDuplo') anim.tocar('pular');
+        return;
+    }
+
+    const andando = controle.anguloMovimentoAtual() !== null;
+    anim.tocar(andando ? (this.poderMascara.invulneravel ? 'correrRapido' : 'correr') : 'idle');
+}
 
     // Esconde só o modelo e apaga a luz com intensity 0. Esconder a luz (visible = false)
     // mudaria o número de luzes da cena e o Three.js recompilaria todos os materiais
@@ -279,8 +309,9 @@ verificarColetaFrutas() {
             const dx = this.mascote.position.x - personagem.position.x;
             const dz = this.mascote.position.z - personagem.position.z;
             const dy = this.mascote.position.y - personagem.position.y;
-            if (dx * dx + dz * dz <= raioContato * raioContato && Math.abs(dy) < 2) {
+                if (dx * dx + dz * dz <= raioContato * raioContato && Math.abs(dy) < 2) {
                 this.tempoImuneContatoTribal = DURACAO_IMUNIDADE_DANO;
+                if (this.poderMascara.absorverDano()) return; // máscara ativa: nada acontece
                 this.cameraControls.forcarQueda();
                 return;
             }
@@ -349,7 +380,9 @@ verificarColetaFrutas() {
             } else if (estado === 'playing') {
                 this.painelMensagem.textContent = '';
             } else {
-                if (this.mascote) this.mascote.visible = true;  // não deixa o Bilby invisível no fim
+                if (this.mascote) this.mascote.visible = true; // não deixa o Bilby invisível no fim
+                if (estado === 'victory') this.animacoes?.vitoria();
+                else this.animacoes?.derrota();  
                 this.painelMensagem.textContent = estado === 'victory'
                     ? this.mensagemFinal()
                     : 'Suas vidas acabaram.';
@@ -375,10 +408,11 @@ verificarColetaFrutas() {
         this.cameraControls = new CameraControls(this.camera, this.input, this.scene);
         loadMascot(this.scene).then((mascot) => {
             this.mascote = mascot;
-            // Distância entre a posição do mascote e o centro real do corpo (mesma ideia do Combate).
-            this.deslocamentoMascote = new THREE.Box3().setFromObject(mascot)
-            .getCenter(new THREE.Vector3())
-            .sub(mascot.getWorldPosition(new THREE.Vector3()));
+            this.animacoes = new AnimacoesBilby(mascot);
+            this.animacoes.carregar()
+            .then(() => this.animacoes.tocar('idle'))
+            .catch((erro) => console.error('Não foi possível carregar as animações do Bilby.', erro));
+            this.deslocamentoMascote.set(0, 1.0, 0);
             this.cameraControls.setTarget(mascot);
             this.combate = new Combate(this.scene, mascot, {
                 aoPontuar: (pontos, objeto) => {
@@ -391,7 +425,10 @@ verificarColetaFrutas() {
                     }
                 },
                 aoQuebrar: (objeto) => this.aoQuebrarCaixa(objeto),
-                aoGolpear: () => this.cameraControls.golpearNoAr(),
+                aoGolpear: () => {
+                    this.animacoes?.golpear();
+                    return this.cameraControls.golpearNoAr();
+                },
                 aoAlterarColisores: () => {
                     this.cameraControls.rebuildColliders();
                     this.cobras.forEach((cobra) => cobra.atualizarColisores(this.scene));
