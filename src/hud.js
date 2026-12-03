@@ -10,6 +10,9 @@ export class Hud {
         this.botaoReiniciar = document.getElementById('restart');
         this.botaoReiniciarAposVitoria = document.getElementById('restart-after-victory');
         this.painelMascara = this.criarPainel(108, 'right');
+        this.painelFrutas = this.criarPainel(140, 'left');
+        this.painelFrutas.textContent = 'Frutas: 0/100';
+        this.painelFrutas.style.display = 'block';
         this.painelSpeedrun = this.criarPainel(108, 'left');
         this.painelInicio.addEventListener('cancel', (evento) => evento.preventDefault());
         this.painelFim.addEventListener('cancel', (evento) => evento.preventDefault());
@@ -56,12 +59,14 @@ export class Hud {
 
     fecharTelaInicial() {
         this.painelInicio.close();
+    atualizarFrutas(frutas) {
+    this.painelFrutas.textContent = `Frutas: ${frutas}/100`;
     }
 
     mostrarFimDeJogo(pontos, estado = 'defeat') {
         this.tituloFim.textContent = estado === 'victory' ? 'Vitória!' : 'Fim de jogo';
         this.pontuacaoFinal.textContent = `Pontuação final: ${pontos}`;
-        this.painelFim.showModal();
+        this.painelFim.show();
         this.botaoReiniciar.focus();
     }
 

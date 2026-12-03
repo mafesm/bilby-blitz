@@ -103,7 +103,7 @@ export function createEnvironment(scene) {
     fase.add(criarTronco(3, -58));
     fase.add(criarTronco(22.5, -75));
 
-        // Madeira: caixas espalhadas e destrutíveis com X ou pulando em cima.
+    // Madeira: caixas espalhadas e destrutíveis com X ou pulando em cima.
     // Todas passam por colocarCaixa(): escala única e frente virada para o jogador.
     const caixas = [
         [0, -8], [-2, -20], [2, -20], [2.7, -49], [-2, -66],
@@ -183,10 +183,12 @@ export function createEnvironment(scene) {
             fim: {
                 x: pocoInicial.maxX - 1,
                 z: (pocoInicial.minZ + pocoInicial.maxZ) / 2
-            }
+            },
+            velocidade: 2.0
         },
         {
-            orbita: { x: 66, z: -75, raio: 2.2 }
+            orbita: { x: 66, z: -75, raio: 3.4 },
+            velocidade: 2.5
         }
     ];
     const personagensDosPocos = rotasTribal.map((rota) => {

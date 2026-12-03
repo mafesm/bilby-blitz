@@ -69,9 +69,20 @@ export function criarTribalMaskGuy({ inicio, fim, orbita, escala = 1, velocidade
         const modelo = gltf.scene;
         modelo.scale.setScalar(escala);
         modelo.traverse((parte) => {
-            if (parte.isMesh) {
+                if (parte.isMesh) {
                 parte.castShadow = true;
                 parte.receiveShadow = true;
+                // Sem mapa de ambiente, materiais metálicos ficam quase pretos.
+                const materiais = Array.isArray(parte.material) ? parte.material : [parte.material];
+                for (const material of materiais) {
+                    if (material.metalness !== undefined) material.metalness = 0;
+                    if (material.roughness !== undefined) material.roughness = Math.max(material.roughness, 0.8);
+                    if (material.emissive && material.map) {
+                        material.emissiveMap = material.map;
+                        material.emissive.set(0xffffff);
+                        material.emissiveIntensity = 1;
+                    }
+                }
             }
         });
         grupo.add(modelo);
