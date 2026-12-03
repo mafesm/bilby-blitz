@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { MASCOT_INITIAL_POSITION } from './config.js';
 
-const MASCOT_MODEL_PATH = './assets/models/player-bilby.fbx';
+const MASCOT_MODEL_PATH = new URL('../assets/models/player-bilby.fbx', import.meta.url).href;
 const MASCOT_HEIGHT = 2.2;
 
 export function loadMascot(scene) {

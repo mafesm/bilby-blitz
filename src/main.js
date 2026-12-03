@@ -18,6 +18,50 @@ import { PoderMascara } from './maskPower.js';
 import { Speedrun, formatarTempo } from './speedrun.js';
 import * as THREE from 'three';
 
+function desenharBilbyInicio(mascote) {
+    const quadro = document.getElementById('bilby-inicio');
+    const cena = new THREE.Scene();
+    const modelo = mascote.clone();
+    cena.add(modelo);
+
+    const centro = new THREE.Box3().setFromObject(modelo).getCenter(new THREE.Vector3());
+    const camera = new THREE.OrthographicCamera(-1.35, 1.35, 1.35, -1.35, 0.1, 20);
+    camera.position.copy(centro);
+    // No modelo carregado, o rosto fica voltado para -Z.
+    camera.position.z -= 5;
+    camera.lookAt(centro);
+
+    const luz = new THREE.DirectionalLight(0xffffff, 1.5);
+    luz.position.set(2, 3, -4);
+    cena.add(luz, new THREE.AmbientLight(0xffffff, 1));
+
+        const renderer = new THREE.WebGLRenderer({
+                canvas: quadro,
+                alpha: true,
+                antialias: true
+            });
+            renderer.setSize(quadro.width, quadro.height, false);
+
+            const painel = quadro.closest('dialog');
+            const anguloInicial = modelo.rotation.y;
+            let inicio;
+
+            function girar(agora) {
+                if (!painel.open) {
+                    renderer.dispose();
+                    renderer.forceContextLoss();
+                    return;
+                }
+
+                inicio ??= agora;
+                modelo.rotation.y = anguloInicial + (agora - inicio) * 0.0008;
+                renderer.render(cena, camera);
+                requestAnimationFrame(girar);
+            }
+
+            requestAnimationFrame(girar);
+        }
+
 class Game {
     constructor() {
         this.clock = new THREE.Clock();
@@ -40,6 +84,7 @@ class Game {
         if (!this.jogoIniciado) {
             if (this.input.isPressed('Enter')) {
                 this.jogoIniciado = true;
+                if (this.mascote) this.mascote.visible = true;
                 this.hud.fecharTelaInicial();
                 this.input.onBlur();
             } else {
@@ -261,6 +306,14 @@ class Game {
         loadMascot(this.scene).then((mascot) => {
             this.mascote = mascot;
             this.cameraControls.setTarget(mascot);
+            if (!this.jogoIniciado) {
+                try {
+                    desenharBilbyInicio(mascot);
+                    mascot.visible = false;
+                } catch (erro) {
+                    console.warn('Falha ao desenhar o Bilby na tela inicial.', erro);
+                }
+            }
             this.combate = new Combate(this.scene, mascot, {
                 aoPontuar: (pontos, objeto) => {
                     if (objeto.name === 'cobra-patrulha') {
