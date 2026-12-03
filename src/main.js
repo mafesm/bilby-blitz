@@ -16,12 +16,13 @@ import { ScoreManager } from './scoreManager.js';
 import { Hud } from './hud.js';
 import { PoderMascara } from './maskPower.js';
 import { Speedrun, formatarTempo } from './speedrun.js';
+import { clone as cloneComEsqueleto } from 'three/addons/utils/SkeletonUtils.js';
 import * as THREE from 'three';
 
 function desenharBilbyInicio(mascote) {
     const quadro = document.getElementById('bilby-inicio');
     const cena = new THREE.Scene();
-    const modelo = mascote.clone();
+    const modelo = cloneComEsqueleto(mascote);
     cena.add(modelo);
 
     const centro = new THREE.Box3().setFromObject(modelo).getCenter(new THREE.Vector3());
