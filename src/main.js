@@ -10,7 +10,7 @@ import { Input } from './input.js';
 import { Combate } from './combat.js';
 import { createEnvironment } from './environment-fase1.js';
 import { chegouAoFinal } from './fase.js';
-import { META_PONTOS_SPEEDRUN, VELOCIDADE_INVULNERAVEL, RAIO_CONTATO_INVULNERAVEL, DURACAO_IMUNIDADE_DANO } from './config.js';
+import { META_PONTOS_SPEEDRUN, VELOCIDADE_INVULNERAVEL, RAIO_CONTATO_INVULNERAVEL, DURACAO_IMUNIDADE_DANO, RAIO_COLETA_FRUTA, ALTURA_COLETA_FRUTA, SCORE, GROUND_Y, FRUTA_TAMANHO, GRAVIDADE_FRUTA, IMPULSO_SUBIDA_FRUTA, IMPULSO_LATERAL_FRUTA } from './config.js';
 import { GameState } from './gameState.js';
 import { ScoreManager } from './scoreManager.js';
 import { Hud } from './hud.js';
@@ -18,6 +18,10 @@ import { PoderMascara } from './maskPower.js';
 import { Speedrun, formatarTempo } from './speedrun.js';
 import { clone as cloneComEsqueleto } from 'three/addons/utils/SkeletonUtils.js';
 import * as THREE from 'three';
+import { criarFruta, carregarModeloFruta } from './components/criarFruta.js';
+import { resolverMovimento } from './collision.js';
+import { Opcoes } from './opcoes.js';
+import { AnimacoesBilby } from './animacoes.js';
 
 function desenharBilbyInicio(mascote) {
     const quadro = document.getElementById('bilby-inicio');
@@ -77,6 +81,15 @@ class Game {
         this.atualizarMascara = null;
         this.poderMascara = new PoderMascara({ aoMudar: (poder) => this.hud?.atualizarMascara(poder) });
         this.speedrun = new Speedrun({ metaPontos: META_PONTOS_SPEEDRUN });
+        this.frutas = [];
+        this.posicaoMascote = new THREE.Vector3();
+        this.posicaoFruta = new THREE.Vector3();
+        this.logFrutas = 0;
+        this.posicaoDesejada = new THREE.Vector3();
+        this.deslocamentoMascote = new THREE.Vector3(0, 1.0, 0);
+        this.raycaster = new THREE.Raycaster();
+        this.animacoes = null;
+        this.estadoAnimacao = { pulosNoAr: 1 };
         this.init();
     }
     animate() {
@@ -105,6 +118,9 @@ class Game {
             const atacar = this.input.isPressed('KeyX');
             this.cameraControls.multiplicadorVelocidade = this.poderMascara.invulneravel ? VELOCIDADE_INVULNERAVEL : 1;
             this.cameraControls.update(deltaTime);
+            this.atualizarAnimacaoBilby();
+            this.verificarColetaFrutas();
+            this.atualizarFrutas(deltaTime);
             if (this.gameState.state === 'playing') this.verificarContatoTribal(deltaTime);
             // Uma queda pode encerrar a partida durante a atualização dos controles.
             if (this.gameState.state === 'playing') {
@@ -131,25 +147,131 @@ class Game {
             }
         }
 
+        if (this.gameState.state !== 'paused') this.animacoes?.atualizar(deltaTime);
+        if (this.gameState.state === 'victory') this.flutuarMascaraFinal();
         this.input.endFrame();
         this.renderer.render(this.scene, this.camera);
     }
-    // --- Caixas especiais -------------------------------------------------
-    // Chamado pelo Combate para toda caixa/alvo quebrado; cada tipo faz o seu efeito.
+
     aoQuebrarCaixa(objeto) {
-        if (this.gameState.state !== 'playing') return;
-        switch (objeto.userData.tipo) {
-            case 'vida': this.ganharVida(); break;
-            case 'mascara': this.poderMascara.adicionarStack(); break;
-            case 'relogio': this.speedrun.iniciar(); break;
+    this.soltarFrutas(objeto);
+    if (this.gameState.state !== 'playing') return;
+    switch (objeto.userData.tipo) {
+        case 'vida': this.ganharVida(); break;
+        case 'mascara': this.poderMascara.adicionarStack(); break;
+        case 'relogio': this.speedrun.iniciar(); break;
+    }
+}
+
+    soltarFrutas(caixa) {
+    const quantidade = caixa.userData.frutas ?? 0;
+    if (quantidade === 0) return;
+
+    const centro = caixa.getWorldPosition(new THREE.Vector3());
+    // Tudo em que a fruta pode pousar: sem a própria caixa, as frutas e objetos escondidos.
+    const obstaculos = this.scene.children.filter(
+        (o) => o !== caixa && !o.userData.fruta && o.visible
+    );
+    // Paredes sólidas do cenário, sem a caixa que acabou de quebrar (a fruta nasce dentro dela).
+    const colisores = this.cameraControls.colisores.filter((c) => c.objeto !== caixa);
+
+    for (let i = 0; i < quantidade; i++) {
+        const fruta = criarFruta();
+        if (!fruta) return; // modelo ainda não carregou
+
+        const angulo = (i / quantidade) * Math.PI * 2;
+        const x = centro.x + Math.cos(angulo) * 0.5;
+        const z = centro.z + Math.sin(angulo) * 0.5;
+        const y = centro.y + 0.5;
+        fruta.position.set(x, y, z);
+
+        // A fruta para em cima do que estiver embaixo dela (chão, plataforma ou outra caixa).
+        fruta.userData.chaoY = this.alturaChao(x, y, z, obstaculos) + FRUTA_TAMANHO / 2;
+        fruta.userData.velocidade = new THREE.Vector3(
+            Math.cos(angulo) * IMPULSO_LATERAL_FRUTA,
+            IMPULSO_SUBIDA_FRUTA,
+            Math.sin(angulo) * IMPULSO_LATERAL_FRUTA
+        );
+        fruta.userData.colisores = colisores;
+        this.scene.add(fruta);
+        this.frutas.push(fruta);
+    }
+}
+
+// Altura da superfície mais próxima embaixo do ponto (x, y, z).
+alturaChao(x, y, z, obstaculos) {
+    this.raycaster.set(new THREE.Vector3(x, y, z), new THREE.Vector3(0, -1, 0));
+    const acerto = this.raycaster.intersectObjects(obstaculos, true)[0];
+    return acerto ? acerto.point.y : GROUND_Y;
+}
+
+// Gravidade, colisão com paredes e animação das frutas. Chamado a cada frame durante a partida.
+atualizarFrutas(delta) {
+    const raio = FRUTA_TAMANHO / 2;
+
+    for (const fruta of this.frutas) {
+        fruta.userData.mixer?.update(delta);
+
+        const velocidade = fruta.userData.velocidade;
+        if (!velocidade) continue;
+
+        velocidade.y -= GRAVIDADE_FRUTA * delta;
+        this.posicaoDesejada.copy(fruta.position).addScaledVector(velocidade, delta);
+
+        // Paredes: bloqueia o movimento lateral e devolve a fruta com um quique fraco.
+        const colisores = fruta.userData.colisores;
+        if (colisores) {
+            const pesY = fruta.position.y - raio;
+            const resolvida = resolverMovimento(fruta.position, this.posicaoDesejada, colisores, raio, pesY);
+            if (resolvida.x !== this.posicaoDesejada.x) velocidade.x *= -0.3;
+            if (resolvida.z !== this.posicaoDesejada.z) velocidade.z *= -0.3;
+            this.posicaoDesejada.x = resolvida.x;
+            this.posicaoDesejada.z = resolvida.z;
+        }
+        fruta.position.copy(this.posicaoDesejada);
+
+        if (fruta.position.y <= fruta.userData.chaoY) {
+            fruta.position.y = fruta.userData.chaoY;
+            fruta.userData.velocidade = null; // parada no chão
         }
     }
+}
+
+verificarColetaFrutas() {
+    if (!this.mascote || this.frutas.length === 0) return;
+    this.mascote.getWorldPosition(this.posicaoMascote).add(this.deslocamentoMascote);
+
+    for (let i = this.frutas.length - 1; i >= 0; i--) {
+        const fruta = this.frutas[i];
+        fruta.userData.nascimento ??= performance.now();
+        if (performance.now() - fruta.userData.nascimento < 700) continue; // dá tempo de aparecerem
+        fruta.getWorldPosition(this.posicaoFruta);
+
+        const dx = this.posicaoFruta.x - this.posicaoMascote.x;
+        const dz = this.posicaoFruta.z - this.posicaoMascote.z;
+        const dy = Math.abs(this.posicaoFruta.y - this.posicaoMascote.y);
+        if (Math.hypot(dx, dz) > RAIO_COLETA_FRUTA || dy > ALTURA_COLETA_FRUTA) continue;
+
+        this.frutas.splice(i, 1);
+        this.scene.remove(fruta);
+        const vidasGanhas = this.scoreManager.collectFruit();
+        this.atualizarPainelPontos(SCORE.PONTOS_FRUTA);
+        this.hud.atualizarFrutas(this.scoreManager.fruits);
+        if (vidasGanhas > 0) this.hud.atualizarVidas(this.scoreManager.lives);
+    }
+}
 
     ganharVida() {
         this.scoreManager.gainLife();
         this.hud.atualizarVidas(this.scoreManager.lives);
     }
 
+    // Na cena final a máscara flutua para cima e para baixo ao lado do Bilby.
+    flutuarMascaraFinal() {
+        if (this.alturaBaseMascaraFinal === undefined || !this.mascara) return;
+        this.mascara.position.y = this.alturaBaseMascaraFinal
+            + 0.25 * Math.sin(this.clock.elapsedTime * 3);
+    }
     // Tempo, poder da máscara e aparência da máscara, a cada frame.
     atualizarPoderes(deltaTime) {
         this.poderMascara.atualizar(deltaTime);
@@ -172,6 +294,29 @@ class Game {
         const pulso = this.poderMascara.invulneravel ? 1 + 0.1 * Math.sin(this.clock.elapsedTime * 12) : 1;
         this.mascara.scale.setScalar((1 + 0.25 * (stacks - 1)) * pulso);
     }
+
+    // Escolhe a animação do Bilby pelo que ele está fazendo: no ar, parado ou andando.
+atualizarAnimacaoBilby() {
+    const anim = this.animacoes;
+    const controle = this.cameraControls;
+    if (!anim?.pronta || anim.manual || controle.target !== this.mascote) return;
+
+    const noChao = controle.onGround;
+    const pulosNoAr = controle.pulo.pulosNoArRestantes;
+    const gastouPuloDuplo = !noChao && pulosNoAr < this.estadoAnimacao.pulosNoAr;
+    this.estadoAnimacao.pulosNoAr = pulosNoAr;
+
+    if (anim.bloqueada) return; // golpe em andamento
+
+    if (!noChao) {
+        if (gastouPuloDuplo) anim.tocar('puloDuplo');
+        else if (anim.chaveAtual !== 'pular' && anim.chaveAtual !== 'puloDuplo') anim.tocar('pular');
+        return;
+    }
+
+    const andando = controle.anguloMovimentoAtual() !== null;
+    anim.tocar(andando ? (this.poderMascara.invulneravel ? 'correrRapido' : 'correr') : 'idle');
+}
 
     // Esconde só o modelo e apaga a luz com intensity 0. Esconder a luz (visible = false)
     // mudaria o número de luzes da cena e o Three.js recompilaria todos os materiais
@@ -228,8 +373,9 @@ class Game {
             const dx = this.mascote.position.x - personagem.position.x;
             const dz = this.mascote.position.z - personagem.position.z;
             const dy = this.mascote.position.y - personagem.position.y;
-            if (dx * dx + dz * dz <= raioContato * raioContato && Math.abs(dy) < 2) {
+                if (dx * dx + dz * dz <= raioContato * raioContato && Math.abs(dy) < 2) {
                 this.tempoImuneContatoTribal = DURACAO_IMUNIDADE_DANO;
+                if (this.poderMascara.absorverDano()) return; // máscara ativa: nada acontece
                 this.cameraControls.forcarQueda();
                 return;
             }
@@ -272,6 +418,24 @@ class Game {
         this.input = new Input(this.renderer.domElement);
         this.hud = new Hud();
         this.hud.mostrarTelaInicial();
+        this.pausadoPorOpcoes = false;
+        this.opcoes = new Opcoes({
+            podeAbrir: () => this.jogoIniciado && (this.gameState.state === 'playing' || this.gameState.state === 'paused'),
+            aoAbrir: () => {
+                // Evita tecla "presa" ao abrir o menu e pausa a partida enquanto ele estiver aberto.
+                this.input.keys.clear();
+                this.input.pressedKeys.clear();
+                this.pausadoPorOpcoes = this.gameState.transitionTo('paused');
+            },
+            aoFechar: () => {
+                if (this.pausadoPorOpcoes) this.gameState.transitionTo('playing');
+                this.pausadoPorOpcoes = false;
+            },
+            aoMudar: ({ cameraMouse }) => {
+                this.input.definirMouseCamera(cameraMouse);
+                if (!cameraMouse) this.cameraControls?.restaurarCameraPadrao();
+            }
+        });
         this.hud.atualizarVidas(this.scoreManager.lives);
         this.painelPontos = document.getElementById('score');
         this.painelMensagem = document.getElementById('phase-message');
@@ -280,8 +444,27 @@ class Game {
                 this.painelMensagem.textContent = 'Pausado';
             } else if (estado === 'playing') {
                 this.painelMensagem.textContent = '';
-            } else {
-                if (this.mascote) this.mascote.visible = true;  // não deixa o Bilby invisível no fim
+                        } else {
+                if (this.mascote) {
+                    this.mascote.visible = true;  // não deixa o Bilby invisível no fim
+                    if (estado === 'victory') {
+                        // Vira de frente para a câmera para a dança aparecer.
+                        const dx = this.camera.position.x - this.mascote.position.x;
+                        const dz = this.camera.position.z - this.mascote.position.z;
+                        this.mascote.rotation.y = Math.atan2(dx, dz) + Math.PI;
+                        // Máscara ativa: vai para o lado do Bilby, já virada para a câmera.
+                        if (this.mascaraAtiva && this.atualizarMascara && this.mascara) {
+                            this.atualizarMascara.reiniciar();
+                            this.atualizarMascara(0);
+                            const mx = this.camera.position.x - this.mascara.position.x;
+                            const mz = this.camera.position.z - this.mascara.position.z;
+                            this.mascara.rotation.y = Math.atan2(mx, mz) + Math.PI;
+                            this.alturaBaseMascaraFinal = this.mascara.position.y;
+                        }
+                    }
+                }
+                if (estado === 'victory') this.animacoes?.vitoria();
+                else this.animacoes?.derrota();
                 this.painelMensagem.textContent = estado === 'victory'
                     ? this.mensagemFinal()
                     : 'Suas vidas acabaram.';
@@ -289,6 +472,7 @@ class Game {
                 else this.hud.mostrarFimDeJogo(this.scoreManager.points);
             }
         });
+
         this.scene.addEventListener('queda', ({ penalidade }) => {
             if (this.gameState.state !== 'playing') return;
             // A máscara anula a "morte": sem perder vida nem pontos. A queda ainda
@@ -302,10 +486,17 @@ class Game {
         setupLightControls(lights);
         this.fase = createEnvironment(this.scene);
 
+        carregarModeloFruta().catch((erro) => console.error('Não foi possível carregar a fruta.', erro));
+
         // A câmera recebe a cena já populada para coletar os colisores sólidos.
         this.cameraControls = new CameraControls(this.camera, this.input, this.scene);
         loadMascot(this.scene).then((mascot) => {
             this.mascote = mascot;
+            this.animacoes = new AnimacoesBilby(mascot);
+            this.animacoes.carregar()
+            .then(() => this.animacoes.tocar('idle'))
+            .catch((erro) => console.error('Não foi possível carregar as animações do Bilby.', erro));
+            this.deslocamentoMascote.set(0, 1.0, 0);
             this.cameraControls.setTarget(mascot);
             if (!this.jogoIniciado) {
                 try {
@@ -326,7 +517,10 @@ class Game {
                     }
                 },
                 aoQuebrar: (objeto) => this.aoQuebrarCaixa(objeto),
-                aoGolpear: () => this.cameraControls.golpearNoAr(),
+                aoGolpear: () => {
+                    this.animacoes?.golpear();
+                    return this.cameraControls.golpearNoAr();
+                },
                 aoAlterarColisores: () => {
                     this.cameraControls.rebuildColliders();
                     this.cobras.forEach((cobra) => cobra.atualizarColisores(this.scene));

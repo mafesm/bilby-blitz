@@ -20,11 +20,8 @@ export class Combate {
         this.posicao = new THREE.Vector3();
 
         personagem.getWorldPosition(this.posicao);
-        const limitesPersonagem = new THREE.Box3().setFromObject(personagem);
-        this.deslocamento = limitesPersonagem.getCenter(new THREE.Vector3()).sub(this.posicao);
-        // Centro do golpe na metade inferior do corpo para também alcançar a cobra.
-        const altura = limitesPersonagem.max.y - limitesPersonagem.min.y;
-        this.deslocamento.y = limitesPersonagem.min.y - this.posicao.y + altura * 0.4;
+        // Origem do Bilby = pés, no centro do corpo. O golpe sai na metade inferior (alcança a cobra).
+        this.deslocamento = new THREE.Vector3(0, 0.9, 0);
 
         scene.traverse((objeto) => {
             if (objeto.userData.quebravel) this.adicionarAlvo(objeto);

@@ -57,6 +57,7 @@ export function criarCaixaEstrela(x, y, z) {
     caixa.userData.topWalkable = true;
     caixa.userData.quebravel = true;
     caixa.userData.pontos = SCORE.PONTOS_CAIXA_AZUL;
+    caixa.userData.frutas = 10;
     caixa.userData.tipo = 'estrela';
 
     // Molduras azuis nas quatro faces laterais (face 0 = frente, +Z)

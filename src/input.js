@@ -16,6 +16,7 @@ export class Input {
         // Estado do mouse (Pointer Lock). Enquanto o lock estiver inativo, os
         // acumuladores de delta permanecem em zero.
         this.pointerLockAtivo = false;
+        this.mouseCameraAtivo = false; // câmera pelo mouse: desligada por padrão (ver opcoes.js)
         this.mouseDeltaX = 0;
         this.mouseDeltaY = 0;
 
@@ -43,6 +44,7 @@ export class Input {
         // ainda não há captura. A chamada pode retornar uma Promise nos
         // navegadores modernos; tratamos a rejeição para não quebrar o loop.
         this.onClick = () => {
+            if (!this.mouseCameraAtivo) return;
             if (!this.pointerLockAtivo) {
                 try {
                     const resultado = this.renderElement.requestPointerLock();
@@ -109,6 +111,16 @@ export class Input {
         this.mouseDeltaY = 0;
         return delta;
     }
+
+    // Liga ou desliga o controle da câmera pelo mouse. Ao desligar, solta o mouse.
+    definirMouseCamera(ativo) {
+    this.mouseCameraAtivo = ativo;
+    if (!ativo) {
+        if (this.pointerLockAtivo) document.exitPointerLock();
+        this.mouseDeltaX = 0;
+        this.mouseDeltaY = 0;
+    }
+}
 
     dispose() {
         this.domElement.removeEventListener('keydown', this.onKeyDown);

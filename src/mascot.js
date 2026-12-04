@@ -2,8 +2,12 @@ import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { MASCOT_INITIAL_POSITION } from './config.js';
 
-const MASCOT_MODEL_PATH = new URL('../assets/models/player-bilby.fbx', import.meta.url).href;
-const MASCOT_HEIGHT = 2.2;
+// Modelo do Bilby com esqueleto (vem dentro dos arquivos de animação).
+const MASCOT_MODEL_PATH = './assets/animations/Idle.fbx';
+// Altura do esqueleto, dos pés ao topo da cabeça. Com as orelhas o Bilby fica perto de 2,2.
+const ALTURA_DO_ESQUELETO = 2.0;
+// Giro de reserva, usado só se a frente não puder ser detectada pelos ossos dos pés.
+const GIRO_DA_FRENTE_PADRAO = Math.PI;
 
 export function loadMascot(scene) {
     const loader = new FBXLoader();
@@ -12,8 +16,8 @@ export function loadMascot(scene) {
         MASCOT_MODEL_PATH,
         (model) => {
             model.rotation.order = 'YXZ';
-            model.rotation.x = -Math.PI / 2;
-            virarFrenteParaOMovimento(model);
+            const giro = descobrirGiroDaFrente(model);
+            virarFrenteParaOMovimento(model, giro);
             normalizeMascot(model);
             model.traverse((child) => {
                 if (child.isLight) {
@@ -23,6 +27,7 @@ export function loadMascot(scene) {
                     child.geometry = corrigirFacesInvertidas(child.geometry);
                     child.castShadow = true;
                     child.receiveShadow = true;
+                    child.frustumCulled = false; // malhas com esqueleto podem sumir se forem cortadas
                 }
             });
             scene.add(model);
@@ -36,14 +41,42 @@ export function loadMascot(scene) {
     ));
 }
 
-function virarFrenteParaOMovimento(model) {
+// Descobre para onde os pés apontam (no plano XZ) e devolve o giro, em torno do eixo
+// vertical, que faz o Bilby olhar para -Z (para longe da câmera, como o jogo espera).
+function descobrirGiroDaFrente(model) {
     model.updateMatrixWorld(true);
-    const centro = new THREE.Box3().setFromObject(model).getCenter(new THREE.Vector3());
+    const nomes = [
+        ['mixamorigLeftFoot', 'mixamorigLeftToe_End'],
+        ['mixamorigRightFoot', 'mixamorigRightToe_End']
+    ];
+    const frente = new THREE.Vector3();
+    const a = new THREE.Vector3();
+    const b = new THREE.Vector3();
+    let achou = 0;
+    for (const [tornozelo, ponta] of nomes) {
+        const osso1 = model.getObjectByName(tornozelo);
+        const osso2 = model.getObjectByName(ponta);
+        if (!osso1 || !osso2) continue;
+        osso1.getWorldPosition(a);
+        osso2.getWorldPosition(b);
+        frente.x += b.x - a.x; // soma os dois pés: o desvio para os lados se cancela
+        frente.z += b.z - a.z;
+        achou++;
+    }
+    if (achou === 0 || frente.lengthSq() < 1e-12) {
+        console.warn('[bilby] não achei os ossos dos pés; usando o giro padrão.');
+        return GIRO_DA_FRENTE_PADRAO;
+    }
+    const giro = Math.PI - Math.atan2(frente.x, frente.z);
+    console.log('[bilby] frente detectada pelos pés; giro aplicado (graus):', (giro * 180 / Math.PI).toFixed(1));
+    return giro;
+}
+
+// 'pivo-frente' gira o corpo em torno do eixo vertical que passa pela origem do modelo.
+function virarFrenteParaOMovimento(model, giro) {
     const pivo = new THREE.Group();
     pivo.name = 'pivo-frente';
-    pivo.rotation.z = Math.PI;
-    // Mundo (x, z) = local (x, -y): o eixo de giro passa por local (centro.x, -centro.z).
-    pivo.position.set(2 * centro.x, -2 * centro.z, 0);
+    pivo.rotation.y = giro;
     while (model.children.length > 0) pivo.add(model.children[0]);
     model.add(pivo);
 }
@@ -132,19 +165,42 @@ function corrigirFacesInvertidas(geometria) {
     return base;
 }
 
-function normalizeMascot(model) {
-    const bounds = new THREE.Box3().setFromObject(model);
-    const size = bounds.getSize(new THREE.Vector3());
-    const center = bounds.getCenter(new THREE.Vector3());
+// Mede o esqueleto na pose de bind (posição de cada osso a partir da matriz inversa de bind).
+// Não depende da pose atual nem das caixas de medida da malha, que saem erradas neste modelo.
+function medirEsqueleto(model) {
+    let esqueleto = null;
+    model.traverse((parte) => {
+        if (parte.isSkinnedMesh && !esqueleto) esqueleto = parte.skeleton;
+    });
+    if (!esqueleto) return null;
 
-    if (size.y <= 0) {
-        throw new Error('O modelo do Bilby não possui uma altura válida.');
+    const matriz = new THREE.Matrix4();
+    const ponto = new THREE.Vector3();
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const inversa of esqueleto.boneInverses) {
+        matriz.copy(inversa).invert();
+        ponto.setFromMatrixPosition(matriz);
+        minY = Math.min(minY, ponto.y);
+        maxY = Math.max(maxY, ponto.y);
+    }
+    return { altura: maxY - minY, minY };
+}
+
+function normalizeMascot(model) {
+    model.updateMatrixWorld(true);
+    const medida = medirEsqueleto(model);
+    if (!medida || medida.altura <= 0) {
+        throw new Error('Não foi possível medir o esqueleto do Bilby.');
     }
 
-    model.scale.setScalar(MASCOT_HEIGHT / size.y);
+    const escala = ALTURA_DO_ESQUELETO / medida.altura;
+    model.scale.setScalar(escala);
+    // A origem do modelo já fica no centro do corpo; só falta apoiar os pés em y = 0.
     model.position.set(
-        MASCOT_INITIAL_POSITION.x - center.x * model.scale.x,
-        MASCOT_INITIAL_POSITION.y - bounds.min.y * model.scale.y,
-        MASCOT_INITIAL_POSITION.z - center.z * model.scale.z
+        MASCOT_INITIAL_POSITION.x,
+        MASCOT_INITIAL_POSITION.y - medida.minY * escala,
+        MASCOT_INITIAL_POSITION.z
     );
+    console.log('[bilby] altura do esqueleto:', medida.altura.toFixed(1), '| escala aplicada:', escala.toFixed(5));
 }

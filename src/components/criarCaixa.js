@@ -26,6 +26,7 @@ export function criarCaixa(x, y, z) {
     caixa.userData.topWalkable = true;
     caixa.userData.quebravel = true;
     caixa.userData.pontos = SCORE.PONTOS_CAIXA;
+    caixa.userData.frutas = 5;
 
     // Madeira para as vigas
     const materialViga = new THREE.MeshStandardMaterial({
