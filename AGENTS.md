@@ -64,7 +64,8 @@ bilby-blitz/
 │   ├── input.js          # Captura de teclado (classe Input)
 │   ├── hud.js            # HUD (frutas / caixas / vidas)
 │   └── components/       # Fábricas: criarCaixa, criarArvore, criarPedra, etc.
-└── assets/               # Modelos e texturas (ex.: models/player-bilby.fbx)
+└── public/
+    └── assets/           # Modelos e texturas (ex.: models/player-bilby.fbx)
 ```
 
 ## Convenções de código

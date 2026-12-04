@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { INTERVALO_GOLPE } from './config.js';
 
-// Pasta dos .fbx das animações. Use o mesmo nome da pasta que você criou em assets/.
+// Pasta dos .fbx das animações em public/assets/.
 const PASTA = './assets/animations/';
 
 // Remove o movimento dos quadris (root motion) e as faixas que deformam o modelo.

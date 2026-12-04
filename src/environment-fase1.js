@@ -53,7 +53,7 @@ export function createEnvironment(scene) {
     const fase = new THREE.Group();
     fase.name = 'fase-percurso-em-L';
     const skybox = new THREE.CubeTextureLoader()
-    .setPath('/assets/skybox/')
+    .setPath(import.meta.env.BASE_URL + 'assets/skybox/')
     .load(['right.png', 'left.png', 'up.png', 'down.png', 'front.png', 'back.png']);
     skybox.colorSpace = THREE.SRGBColorSpace;
     skybox.magFilter = THREE.NearestFilter;

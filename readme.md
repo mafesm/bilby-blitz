@@ -84,8 +84,8 @@ bilby-blitz/
 │   ├── lights.js          # AmbientLight, DirectionalLight, PointLight, SpotLight
 │   ├── cameraControls.js  # Câmera em terceira pessoa com suavização
 │   └── hud.js             # HUD (frutas / caixas / vidas)
-└── assets/
-    └── (texturas, modelos externos, etc.)
+└── public/
+    └── assets/           # Texturas, modelos externos e outros recursos
 ```
 
 Cada módulo em `src/` exporta uma função (`createMascot()`, `createMask()`,
