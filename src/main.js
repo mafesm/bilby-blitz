@@ -16,16 +16,62 @@ import { ScoreManager } from './scoreManager.js';
 import { Hud } from './hud.js';
 import { PoderMascara } from './maskPower.js';
 import { Speedrun, formatarTempo } from './speedrun.js';
+import { clone as cloneComEsqueleto } from 'three/addons/utils/SkeletonUtils.js';
 import * as THREE from 'three';
 import { criarFruta, carregarModeloFruta } from './components/criarFruta.js';
 import { resolverMovimento } from './collision.js';
 import { Opcoes } from './opcoes.js';
 import { AnimacoesBilby } from './animacoes.js';
 
+function desenharBilbyInicio(mascote) {
+    const quadro = document.getElementById('bilby-inicio');
+    const cena = new THREE.Scene();
+    const modelo = cloneComEsqueleto(mascote);
+    cena.add(modelo);
+
+    const centro = new THREE.Box3().setFromObject(modelo).getCenter(new THREE.Vector3());
+    const camera = new THREE.OrthographicCamera(-1.35, 1.35, 1.35, -1.35, 0.1, 20);
+    camera.position.copy(centro);
+    // No modelo carregado, o rosto fica voltado para -Z.
+    camera.position.z -= 5;
+    camera.lookAt(centro);
+
+    const luz = new THREE.DirectionalLight(0xffffff, 1.5);
+    luz.position.set(2, 3, -4);
+    cena.add(luz, new THREE.AmbientLight(0xffffff, 1));
+
+        const renderer = new THREE.WebGLRenderer({
+                canvas: quadro,
+                alpha: true,
+                antialias: true
+            });
+            renderer.setSize(quadro.width, quadro.height, false);
+
+            const painel = quadro.closest('dialog');
+            const anguloInicial = modelo.rotation.y;
+            let inicio;
+
+            function girar(agora) {
+                if (!painel.open) {
+                    renderer.dispose();
+                    renderer.forceContextLoss();
+                    return;
+                }
+
+                inicio ??= agora;
+                modelo.rotation.y = anguloInicial + (agora - inicio) * 0.0008;
+                renderer.render(cena, camera);
+                requestAnimationFrame(girar);
+            }
+
+            requestAnimationFrame(girar);
+        }
+
 class Game {
     constructor() {
         this.clock = new THREE.Clock();
         this.gameState = new GameState();
+        this.jogoIniciado = false;
         this.scoreManager = new ScoreManager();
         this.cobras = [];
         this.tempoImuneDano = 0;
@@ -49,6 +95,18 @@ class Game {
     animate() {
         requestAnimationFrame(this.animate.bind(this)); // Chamar a função animate novamente para criar um loop de animação.
         const deltaTime = Math.min(this.clock.getDelta(), 0.1);
+        if (!this.jogoIniciado) {
+            if (this.input.isPressed('Enter')) {
+                this.jogoIniciado = true;
+                if (this.mascote) this.mascote.visible = true;
+                this.hud.fecharTelaInicial();
+                this.input.onBlur();
+            } else {
+                this.input.endFrame();
+                this.renderer.render(this.scene, this.camera);
+                return;
+            }
+        }
         if (this.input.isPressed('KeyP') || this.input.isPressed('Escape')) {
             if (this.gameState.state === 'playing') this.gameState.transitionTo('paused');
             else if (this.gameState.state === 'paused') this.gameState.transitionTo('playing');
@@ -67,7 +125,6 @@ class Game {
             // Uma queda pode encerrar a partida durante a atualização dos controles.
             if (this.gameState.state === 'playing') {
                 this.combate?.atualizar(deltaTime, atacar && this.cameraControls.target === this.mascote);
-                
 
                 if (this.poderMascara.invulneravel && this.cameraControls.target === this.mascote) {
                     this.combate?.quebrarAoContato(RAIO_CONTATO_INVULNERAVEL);
@@ -360,9 +417,10 @@ atualizarAnimacaoBilby() {
         // Pointer Lock. Ordem obrigatória: SceneBase -> Input -> CameraControls.
         this.input = new Input(this.renderer.domElement);
         this.hud = new Hud();
+        this.hud.mostrarTelaInicial();
         this.pausadoPorOpcoes = false;
         this.opcoes = new Opcoes({
-            podeAbrir: () => this.gameState.state === 'playing' || this.gameState.state === 'paused',
+            podeAbrir: () => this.jogoIniciado && (this.gameState.state === 'playing' || this.gameState.state === 'paused'),
             aoAbrir: () => {
                 // Evita tecla "presa" ao abrir o menu e pausa a partida enquanto ele estiver aberto.
                 this.input.keys.clear();
@@ -410,7 +468,8 @@ atualizarAnimacaoBilby() {
                 this.painelMensagem.textContent = estado === 'victory'
                     ? this.mensagemFinal()
                     : 'Suas vidas acabaram.';
-                this.hud.mostrarFimDeJogo(this.scoreManager.points, estado);
+                if (estado === 'victory') this.hud.mostrarVitoria(this.scoreManager.points);
+                else this.hud.mostrarFimDeJogo(this.scoreManager.points);
             }
         });
 
@@ -439,6 +498,14 @@ atualizarAnimacaoBilby() {
             .catch((erro) => console.error('Não foi possível carregar as animações do Bilby.', erro));
             this.deslocamentoMascote.set(0, 1.0, 0);
             this.cameraControls.setTarget(mascot);
+            if (!this.jogoIniciado) {
+                try {
+                    desenharBilbyInicio(mascot);
+                    mascot.visible = false;
+                } catch (erro) {
+                    console.warn('Falha ao desenhar o Bilby na tela inicial.', erro);
+                }
+            }
             this.combate = new Combate(this.scene, mascot, {
                 aoPontuar: (pontos, objeto) => {
                     if (objeto.name === 'cobra-patrulha') {
