@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
-import { MASCOT_INITIAL_POSITION } from './config.js';
+import { MASCOT_INITIAL_POSITION, ASSETS_URL } from './config.js';
 
 // Modelo do Bilby com esqueleto (vem dentro dos arquivos de animação).
-const MASCOT_MODEL_PATH = './assets/animations/Idle.fbx';
+const MASCOT_MODEL_PATH = `${ASSETS_URL}animations/Idle.fbx`;
 // Altura do esqueleto, dos pés ao topo da cabeça. Com as orelhas o Bilby fica perto de 2,2.
 const ALTURA_DO_ESQUELETO = 2.0;
 // Giro de reserva, usado só se a frente não puder ser detectada pelos ossos dos pés.

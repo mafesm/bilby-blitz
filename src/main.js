@@ -23,11 +23,18 @@ import { resolverMovimento } from './collision.js';
 import { Opcoes } from './opcoes.js';
 import { AnimacoesBilby } from './animacoes.js';
 
-function desenharBilbyInicio(mascote) {
+function desenharBilbyInicio(mascote, clipeIdle) {
     const quadro = document.getElementById('bilby-inicio');
     const cena = new THREE.Scene();
     const modelo = cloneComEsqueleto(mascote);
+    modelo.visible = true; // o mascote original fica invisível na tela inicial e o clone copiaria isso
     cena.add(modelo);
+
+    // O Idle.fbx carrega com os ossos no último quadro da animação de morte; o clone precisa do clipe idle.
+    const mixer = new THREE.AnimationMixer(modelo);
+    if (clipeIdle) mixer.clipAction(clipeIdle).play();
+    mixer.update(0);
+    modelo.updateMatrixWorld(true);
 
     const centro = new THREE.Box3().setFromObject(modelo).getCenter(new THREE.Vector3());
     const camera = new THREE.OrthographicCamera(-1.35, 1.35, 1.35, -1.35, 0.1, 20);
@@ -50,6 +57,7 @@ function desenharBilbyInicio(mascote) {
             const painel = quadro.closest('dialog');
             const anguloInicial = modelo.rotation.y;
             let inicio;
+            let anterior;
 
             function girar(agora) {
                 if (!painel.open) {
@@ -59,6 +67,8 @@ function desenharBilbyInicio(mascote) {
                 }
 
                 inicio ??= agora;
+                mixer.update(anterior === undefined ? 0 : (agora - anterior) / 1000);
+                anterior = agora;
                 modelo.rotation.y = anguloInicial + (agora - inicio) * 0.0008;
                 renderer.render(cena, camera);
                 requestAnimationFrame(girar);
@@ -493,19 +503,20 @@ atualizarAnimacaoBilby() {
         loadMascot(this.scene).then((mascot) => {
             this.mascote = mascot;
             this.animacoes = new AnimacoesBilby(mascot);
+            if (!this.jogoIniciado) mascot.visible = false;
             this.animacoes.carregar()
-            .then(() => this.animacoes.tocar('idle'))
-            .catch((erro) => console.error('Não foi possível carregar as animações do Bilby.', erro));
-            this.deslocamentoMascote.set(0, 1.0, 0);
-            this.cameraControls.setTarget(mascot);
-            if (!this.jogoIniciado) {
+            .then(() => {
+                this.animacoes.tocar('idle');
+                if (this.jogoIniciado) return;
                 try {
-                    desenharBilbyInicio(mascot);
-                    mascot.visible = false;
+                    desenharBilbyInicio(mascot, this.animacoes.acoes.get('idle')?.getClip());
                 } catch (erro) {
                     console.warn('Falha ao desenhar o Bilby na tela inicial.', erro);
                 }
-            }
+            })
+            .catch((erro) => console.error('Não foi possível carregar as animações do Bilby.', erro));
+            this.deslocamentoMascote.set(0, 1.0, 0);
+            this.cameraControls.setTarget(mascot);
             this.combate = new Combate(this.scene, mascot, {
                 aoPontuar: (pontos, objeto) => {
                     if (objeto.name === 'cobra-patrulha') {

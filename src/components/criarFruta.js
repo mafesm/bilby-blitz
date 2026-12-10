@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { FRUTA_TAMANHO } from '../config.js';
+import { FRUTA_TAMANHO, ASSETS_URL } from '../config.js';
 
-const CAMINHO_FRUTA = './assets/models/tomato.fbx';
-const CAMINHO_MOVIMENTO = './assets/animations/TomatoMove.fbx'; // ajuste ao nome real da pasta
+const CAMINHO_FRUTA = `${ASSETS_URL}models/tomato.fbx`;
+const CAMINHO_MOVIMENTO = `${ASSETS_URL}animations/TomatoMove.fbx`; // ajuste ao nome real da pasta
 
 let modeloBase = null;
 let clipeMovimento = null;

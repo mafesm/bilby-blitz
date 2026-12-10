@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { getMaterials } from '../materials.js';
-import { SCORE } from '../config.js';
+import { SCORE, ASSETS_URL } from '../config.js';
 
 // Mesmos caminhos usados em mask.js
-const MASK_MODEL_PATH = './assets/models/mascara1.fbx';
-const MASK_TEXTURE_PATH = './assets/models/mascara1-paleta.png';
+const MASK_MODEL_PATH = `${ASSETS_URL}models/mascara1.fbx`;
+const MASK_TEXTURE_PATH = `${ASSETS_URL}models/mascara1-paleta.png`;
 
 const ALTURA_EMBLEMA = 1.0;   // altura da máscara na caixa (a caixa tem 1.5)
 const Z_FRENTE = 0.84;        // as vigas ficam em z ≈ 0.80

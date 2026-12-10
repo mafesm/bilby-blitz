@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 
-const MASK_MODEL_PATH = './assets/models/mascara1.fbx';
-const MASK_TEXTURE_PATH = './assets/models/mascara1-paleta.png';
+import { ASSETS_URL } from './config.js';
+
+const MASK_MODEL_PATH = `${ASSETS_URL}models/mascara1.fbx`;
+const MASK_TEXTURE_PATH = `${ASSETS_URL}models/mascara1-paleta.png`;
 const ALTURA_MASCARA = 0.8;
 const MARGEM_CAIXA = 0.2;
 const DISTANCIA_ANTECIPACAO = 1.2;

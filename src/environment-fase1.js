@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GROUND_Y, SCENE_BACKGROUND_COLOR } from './config.js';
+import { GROUND_Y, SCENE_BACKGROUND_COLOR, ASSETS_URL } from './config.js';
 import { ABERTURAS, LIMITES_TERRENO, TRECHOS_PERCURSO, PROFUNDIDADE_POCO, ESPESSURA_PISO, POSICAO_BANDEIRA, dentroDaAbertura, direcaoPercursoEm } from './fase.js';
 import { criarArvore } from './components/criarArvore.js';
 import { criarArvoreTresCones } from './components/criarArvoreTresCones.js';
@@ -53,7 +53,7 @@ export function createEnvironment(scene) {
     const fase = new THREE.Group();
     fase.name = 'fase-percurso-em-L';
     const skybox = new THREE.CubeTextureLoader()
-    .setPath(import.meta.env.BASE_URL + 'assets/skybox/')
+    .setPath(ASSETS_URL + 'skybox/')
     .load(['right.png', 'left.png', 'up.png', 'down.png', 'front.png', 'back.png']);
     skybox.colorSpace = THREE.SRGBColorSpace;
     skybox.magFilter = THREE.NearestFilter;
