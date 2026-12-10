@@ -20,15 +20,15 @@ export const PLAYER_HALF_WIDTH = 0.4;
 
 // Regras de pontuação e partida.
 export const SCORE = Object.freeze({
-    PONTOS_FRUTA: 10,
-    PONTOS_CAIXA: 100,
-    PONTOS_COBRA: 200,
-    PONTOS_CAIXA_AZUL: 500
+  PONTOS_FRUTA: 10,
+  PONTOS_CAIXA: 100,
+  PONTOS_COBRA: 200,
+  PONTOS_CAIXA_AZUL: 500
 });
 
 export const RULES = Object.freeze({
-    VIDAS_INICIAIS: 3,
-    FRUTAS_POR_VIDA_EXTRA: 100
+  VIDAS_INICIAIS: 3,
+  FRUTAS_POR_VIDA_EXTRA: 100
 });
 
 // Dano por contato com a cobra e intervalo entre aplicações, em segundos.
@@ -67,16 +67,17 @@ export const LIMITE_PITCH_MAXIMO = Math.PI / 3;
 export const VELOCIDADE_ROTACAO_PERSONAGEM = 10;
 
 // Frutinhas que caem das caixas quebradas.
-export const FRUTA_TAMANHO = 0.9;      // altura da fruta, em unidades
-export const RAIO_COLETA_FRUTA = 1.1;  // distância para coletar, em unidades
+export const FRUTA_TAMANHO = 0.9; // altura da fruta, em unidades
+export const RAIO_COLETA_FRUTA = 1.1; // distância para coletar, em unidades
 
 // Física das frutas soltas pelas caixas.
 export const GRAVIDADE_FRUTA = 25;
-export const IMPULSO_SUBIDA_FRUTA = 4.5;   // velocidade para cima ao sair da caixa
-export const IMPULSO_LATERAL_FRUTA = 1.5;  // espalhamento lateral ao sair da caixa
-export const ALTURA_COLETA_FRUTA = 1.4;    // diferença vertical máxima para coletar
+export const IMPULSO_SUBIDA_FRUTA = 4.5; // velocidade para cima ao sair da caixa
+export const IMPULSO_LATERAL_FRUTA = 1.5; // espalhamento lateral ao sair da caixa
+export const ALTURA_COLETA_FRUTA = 1.4; // diferença vertical máxima para coletar
+
 // URL base dos assets. No Vite (dev/build) a pasta public/ é servida na raiz, respeitando `base`.
 // No Live Server não existe import.meta.env, e a pasta continua em public/assets/.
 export const ASSETS_URL = import.meta.env
-    ? `${import.meta.env.BASE_URL}assets/`
-    : new URL('../public/assets/', import.meta.url).href;
+  ? `${import.meta.env.BASE_URL}assets/`
+  : new URL('../public/assets/', import.meta.url).href;
