@@ -5,15 +5,19 @@ import { INTERVALO_GOLPE, ASSETS_URL } from './config.js';
 // Pasta dos .fbx das animações em public/assets/.
 const PASTA = `${ASSETS_URL}animations/`;
 
+// Ponto do clipe 'pular' (s) em que o trecho de impulso recomeça ao quicar numa caixa.
+// Aumente para tocar só o final do pulo; diminua para incluir mais do agachamento.
+const INICIO_QUIQUE = 0.27;
+
 // Remove o movimento dos quadris (root motion) e as faixas que deformam o modelo.
 const MANTER_MOVIMENTO_DA_RAIZ = false;
 
 // Os nomes dos arquivos não correspondem ao que está dentro deles.
 // Aqui cada chave do jogo aponta para o arquivo que, de fato, faz aquele movimento.
 const CATALOGO = {
-    idle:         { arquivo: 'Shuffling.fbx',   loop: true },   // parado
-    correr:       { arquivo: 'Running.fbx',     loop: true },
-    correrRapido: { arquivo: 'Correndo2.fbx',   loop: true },
+    idle:         { arquivo: 'Shuffling.fbx',   loop: true, mediaDoCiclo: true },   // parado
+    correr:       { arquivo: 'Running.fbx',     loop: true, mediaDoCiclo: true },
+    correrRapido: { arquivo: 'Correndo2.fbx',   loop: true, mediaDoCiclo: true },
     pular:        { arquivo: 'DJump.fbx',       loop: false, inicio: 0.27, velocidade: 1.6, fade: 0.05 },
     puloDuplo:    { arquivo: 'Death.fbx',       loop: false, velocidade: 1.6, fade: 0.05 },
     giro:         { arquivo: 'Sneak.fbx',       loop: false },  // golpe
@@ -112,13 +116,15 @@ export class AnimacoesBilby {
         }
         if (config.congelar) this.congelar.add(chave);
         this.acoes.set(chave, acao);
-        this.calibrarGiro(chave, acao);
+        this.calibrarGiro(chave, acao, config.mediaDoCiclo ? duracao : 0);
     }
 
     // Cada arquivo de animação vem com um giro diferente nos quadris. Aqui medimos, no primeiro
     // quadro do clipe, para onde o Bilby olha (pelo eixo entre as duas coxas) e guardamos o giro
     // que o faz olhar para a frente do jogo (-Z).
-    calibrarGiro(chave, acao) {
+    // Com `duracaoCiclo` > 0 (corridas), mede vários quadros do ciclo e usa a média: o primeiro
+    // quadro da corrida tem o quadril girado 9° a 12° em relação à direção média do corpo.
+    calibrarGiro(chave, acao, duracaoCiclo = 0) {
         if (!this.pivo) return;
         const esquerda = this.modelo.getObjectByName('mixamorigLeftUpLeg');
         const direita = this.modelo.getObjectByName('mixamorigRightUpLeg');
@@ -127,14 +133,22 @@ export class AnimacoesBilby {
         const giroAnterior = this.pivo.rotation.y;
         this.pivo.rotation.y = 0;
         acao.reset().play();
-        this.mixer.update(0);
-        this.modelo.updateMatrixWorld(true);
 
-        const a = this.modelo.worldToLocal(esquerda.getWorldPosition(new THREE.Vector3()));
-        const b = this.modelo.worldToLocal(direita.getWorldPosition(new THREE.Vector3()));
-        const lado = a.sub(b);       // do lado direito do Bilby para o esquerdo
-        const frenteX = -lado.z;     // frente = esquerda × cima
-        const frenteZ = lado.x;
+        let frenteX = 0;
+        let frenteZ = 0;
+        const amostras = duracaoCiclo > 0 ? 24 : 1;
+        for (let i = 0; i < amostras; i++) {
+            acao.time = (i / amostras) * duracaoCiclo;
+            this.mixer.update(0);
+            this.modelo.updateMatrixWorld(true);
+            const a = this.modelo.worldToLocal(esquerda.getWorldPosition(new THREE.Vector3()));
+            const b = this.modelo.worldToLocal(direita.getWorldPosition(new THREE.Vector3()));
+            const lado = a.sub(b);       // do lado direito do Bilby para o esquerdo
+            const tamanho = Math.hypot(lado.x, lado.z);
+            if (tamanho < 1e-9) continue;
+            frenteX += -lado.z / tamanho;   // frente = esquerda × cima
+            frenteZ += lado.x / tamanho;
+        }
 
         acao.stop();
         this.pivo.rotation.y = giroAnterior;
@@ -145,15 +159,22 @@ export class AnimacoesBilby {
         console.log(`[anim] ${chave}: giro da frente ${(giro * 180 / Math.PI).toFixed(0)}°`);
     }
 
-        tocar(chave, { fade, bloqueia = false } = {}) {
+    // `forcar` reinicia a animação mesmo que ela já seja a atual; `inicio` escolhe o ponto de partida (s).
+    tocar(chave, { fade, bloqueia = false, forcar = false, inicio } = {}) {
         fade ??= this.fades.get(chave) ?? 0.15;
         const nova = this.acoes.get(chave);
         if (!nova) return false;
-        if (this.chaveAtual === chave && !bloqueia) return true;
+        if (this.chaveAtual === chave && !bloqueia && !forcar) return true;
 
         if (this.pivo && this.giros.has(chave)) this.pivo.rotation.y = this.giros.get(chave);
-        nova.reset().fadeIn(fade).play();
-        nova.time = this.inicios.get(chave) ?? 0;
+        // Reiniciar a mesma animação (quiques seguidos) sem fade: o fadeIn zeraria o peso dela e,
+        // como nada mais está tocando, o modelo piscaria para a pose base a cada quique.
+        const reinicio = this.acaoAtual === nova;
+        nova.reset();
+        if (reinicio) nova.setEffectiveWeight(1);
+        else nova.fadeIn(fade);
+        nova.play();
+        nova.time = inicio ?? this.inicios.get(chave) ?? 0;
         nova.paused = this.congelar.has(chave);
         if (this.acaoAtual && this.acaoAtual !== nova) this.acaoAtual.fadeOut(fade);
         this.acaoAtual = nova;
@@ -164,6 +185,13 @@ export class AnimacoesBilby {
 
     golpear() {
         return this.tocar('giro', { bloqueia: true, fade: 0.05 });
+    }
+
+    // Quique ao pousar numa caixa: o Bilby já estava na animação de pulo, então ela não
+    // reiniciava. Aqui tocamos de novo o trecho de impulso do pulo.
+    quicar() {
+        if (this.bloqueada) return false; // golpe em andamento
+        return this.tocar('pular', { forcar: true, fade: 0.05, inicio: INICIO_QUIQUE });
     }
 
     vitoria() {

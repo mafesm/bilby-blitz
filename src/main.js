@@ -192,17 +192,23 @@ class Game {
         const angulo = (i / quantidade) * Math.PI * 2;
         const x = centro.x + Math.cos(angulo) * 0.5;
         const z = centro.z + Math.sin(angulo) * 0.5;
-        const y = centro.y + 0.5;
+        // Caixas de ponte (userData.pisoFrutas) soltam as frutas acima do nível da ponte,
+        // para elas não nascerem abaixo do ponto onde param.
+        const pisoFrutas = caixa.userData.pisoFrutas;
+        const y = Math.max(centro.y + 0.5, (pisoFrutas ?? -Infinity) + FRUTA_TAMANHO);
         fruta.position.set(x, y, z);
 
         // A fruta para em cima do que estiver embaixo dela (chão, plataforma ou outra caixa).
-        fruta.userData.chaoY = this.alturaChao(x, y, z, obstaculos) + FRUTA_TAMANHO / 2;
+        // Sobre um fosso, não há nada embaixo: pisoFrutas impede que ela caia no pântano.
+        const chao = Math.max(this.alturaChao(x, y, z, obstaculos), pisoFrutas ?? -Infinity);
+        fruta.userData.chaoY = chao + FRUTA_TAMANHO / 2;
         fruta.userData.velocidade = new THREE.Vector3(
             Math.cos(angulo) * IMPULSO_LATERAL_FRUTA,
             IMPULSO_SUBIDA_FRUTA,
             Math.sin(angulo) * IMPULSO_LATERAL_FRUTA
         );
         fruta.userData.colisores = colisores;
+        fruta.userData.coletaImediata = pisoFrutas !== undefined; // frutas da ponte: sem espera para coletar
         this.scene.add(fruta);
         this.frutas.push(fruta);
     }
@@ -254,7 +260,7 @@ verificarColetaFrutas() {
     for (let i = this.frutas.length - 1; i >= 0; i--) {
         const fruta = this.frutas[i];
         fruta.userData.nascimento ??= performance.now();
-        if (performance.now() - fruta.userData.nascimento < 700) continue; // dá tempo de aparecerem
+        if (!fruta.userData.coletaImediata && performance.now() - fruta.userData.nascimento < 700) continue; // dá tempo de aparecerem
         fruta.getWorldPosition(this.posicaoFruta);
 
         const dx = this.posicaoFruta.x - this.posicaoMascote.x;
@@ -478,7 +484,7 @@ atualizarAnimacaoBilby() {
                 this.painelMensagem.textContent = estado === 'victory'
                     ? this.mensagemFinal()
                     : 'Suas vidas acabaram.';
-                if (estado === 'victory') this.hud.mostrarVitoria(this.scoreManager.points);
+                if (estado === 'victory') this.hud.mostrarVitoria(this.scoreManager.points, this.scoreManager.boxes, this.fase.userData.totalCaixas);
                 else this.hud.mostrarFimDeJogo(this.scoreManager.points);
             }
         });
@@ -523,7 +529,7 @@ atualizarAnimacaoBilby() {
                         this.alterarPontos(pontos);
                     } else {
                         const pontosAnteriores = this.scoreManager.points;
-                        this.scoreManager.breakBox(pontos);
+                        this.scoreManager.breakBox(pontos, objeto.userData.tipo !== 'relogio');
                         this.atualizarPainelPontos(this.scoreManager.points - pontosAnteriores);
                     }
                 },
@@ -539,7 +545,10 @@ atualizarAnimacaoBilby() {
             });
 
             // Pular em cima de uma caixa também a quebra.
-            this.cameraControls.aoPousarEmCaixa = (caixa) => this.combate.quebrarPorPulo(caixa);
+            this.cameraControls.aoPousarEmCaixa = (caixa) => {
+                this.animacoes?.quicar();
+                return this.combate.quebrarPorPulo(caixa);
+            };
 
             const receberDanoCobra = () => this.receberDano();
             const posicoesCobras = [

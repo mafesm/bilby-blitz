@@ -26,10 +26,10 @@ export class ScoreManager {
         return livesGained;
     }
 
-    breakBox(points = SCORE.PONTOS_CAIXA) {
-        this.points += points;
-        this.boxes += 1;
-    }
+    breakBox(points = SCORE.PONTOS_CAIXA, contaNoTotal = true) {
+    this.points += points;
+    if (contaNoTotal) this.boxes += 1;
+}
 
     addPoints(points) {
         this.points = Math.max(0, this.points + points);
