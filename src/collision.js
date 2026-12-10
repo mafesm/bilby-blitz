@@ -15,125 +15,128 @@ const _box = new THREE.Box3();
 const _pontoA = new THREE.Vector3();
 const _pontoB = new THREE.Vector3();
 
+// Tolerância vertical para considerar que o personagem "vinha de cima".
+const EPS_TOPO = 0.05;
+
 // Percorre a cena e devolve a lista de colisores sólidos no plano XZ.
 // Cada colisor carrega um campo `tipo` e os dados da sua forma.
 export function coletarColisores(scene) {
-    const colisores = [];
+  const colisores = [];
 
-    scene.traverse((obj) => {
-        if (!obj.userData || obj.userData.solid !== true) {
-            return;
-        }
+  scene.traverse((obj) => {
+    if (!obj.userData || obj.userData.solid !== true) return;
 
-        const colisor = obj.userData.colisorDinamico ?? (obj.userData.colliderShape === 'capsule'
-            ? criarColisorCapsula(obj)
-            : criarColisorAABB(obj));
+    const colisor =
+      obj.userData.colisorDinamico ??
+      (obj.userData.colliderShape === 'capsule'
+        ? criarColisorCapsula(obj)
+        : criarColisorAABB(obj));
 
-        if (colisor) {
-            colisores.push(colisor);
-        }
-    });
+    if (colisor) colisores.push(colisor);
+  });
 
-    return colisores;
+  return colisores;
 }
 
 // AABB no plano XZ a partir da bounding box mundial do objeto.
 // Se o objeto for pisável (`userData.topWalkable`), guarda também o topo (maxY)
 // para que o personagem possa pousar em cima dele.
 function criarColisorAABB(obj) {
-    _box.setFromObject(obj);
-    if (_box.isEmpty()) {
-        return null;
-    }
-    const colisor = {
-        tipo: 'aabb',
-        objeto: obj, 
-        minX: _box.min.x,
-        maxX: _box.max.x,
-        minZ: _box.min.z,
-        maxZ: _box.max.z,
-    };
-    if (obj.userData.topWalkable === true) {
-        colisor.pisavel = true;
-        colisor.topoY = _box.max.y; // Altura do topo onde o personagem pousa.
-    }
-    return colisor;
+  _box.setFromObject(obj);
+  if (_box.isEmpty()) return null;
+
+  const colisor = {
+    tipo: 'aabb',
+    objeto: obj,
+    minX: _box.min.x,
+    maxX: _box.max.x,
+    minZ: _box.min.z,
+    maxZ: _box.max.z
+  };
+
+  if (obj.userData.topWalkable === true) {
+    colisor.pisavel = true;
+    colisor.topoY = _box.max.y; // Altura do topo onde o personagem pousa.
+  }
+
+  return colisor;
 }
 
 // Cápsula XZ a partir de um cilindro: o eixo do cilindro (Y local) vira um
 // segmento no mundo, projetado em XZ, e o raio radial vem da geometria.
 function criarColisorCapsula(obj) {
-    const geometry = obj.geometry;
-    const params = geometry && geometry.parameters;
-    if (!params) {
-        // Sem parâmetros de cilindro conhecidos: recai para AABB.
-        return criarColisorAABB(obj);
-    }
+  const geometry = obj.geometry;
+  const params = geometry && geometry.parameters;
+  if (!params) {
+    // Sem parâmetros de cilindro conhecidos: recai para AABB.
+    return criarColisorAABB(obj);
+  }
 
-    const altura = params.height ?? 0;
-    const raio = Math.max(params.radiusTop ?? 0, params.radiusBottom ?? 0);
-    if (altura <= 0 || raio <= 0) {
-        return criarColisorAABB(obj);
-    }
+  const altura = params.height ?? 0;
+  const raio = Math.max(params.radiusTop ?? 0, params.radiusBottom ?? 0);
+  if (altura <= 0 || raio <= 0) {
+    return criarColisorAABB(obj);
+  }
 
-    // Centros das duas tampas no espaço local do cilindro (eixo Y).
-    _pontoA.set(0, altura / 2, 0);
-    _pontoB.set(0, -altura / 2, 0);
+  // Centros das duas tampas no espaço local do cilindro (eixo Y).
+  _pontoA.set(0, altura / 2, 0);
+  _pontoB.set(0, -altura / 2, 0);
 
-    // Leva as extremidades ao espaço do mundo (inclui rotação e escala).
-    obj.updateWorldMatrix(true, false);
-    _pontoA.applyMatrix4(obj.matrixWorld);
-    _pontoB.applyMatrix4(obj.matrixWorld);
+  // Leva as extremidades ao espaço do mundo (inclui rotação e escala).
+  obj.updateWorldMatrix(true, false);
+  _pontoA.applyMatrix4(obj.matrixWorld);
+  _pontoB.applyMatrix4(obj.matrixWorld);
 
-    // Escala média aplicada ao raio (cobre escalas não unitárias).
-    const escala = obj.getWorldScale(new THREE.Vector3());
-    const raioMundo = raio * ((escala.x + escala.z) / 2);
+  // Escala média aplicada ao raio (cobre escalas não unitárias).
+  const escala = obj.getWorldScale(new THREE.Vector3());
+  const raioMundo = raio * ((escala.x + escala.z) / 2);
 
-    const colisor = {
-        tipo: 'capsula',
-        objeto: obj,
-        ax: _pontoA.x,
-        az: _pontoA.z,
-        bx: _pontoB.x,
-        bz: _pontoB.z,
-        raio: raioMundo,
-    };
-    if (obj.userData.topWalkable === true) {
-        _box.setFromObject(obj);
-        colisor.pisavel = true;
-        colisor.topoY = _box.max.y;
-    }
-    return colisor;
+  const colisor = {
+    tipo: 'capsula',
+    objeto: obj,
+    ax: _pontoA.x,
+    az: _pontoA.z,
+    bx: _pontoB.x,
+    bz: _pontoB.z,
+    raio: raioMundo
+  };
+
+  if (obj.userData.topWalkable === true) {
+    _box.setFromObject(obj);
+    colisor.pisavel = true;
+    colisor.topoY = _box.max.y;
+  }
+
+  return colisor;
 }
 
 // Testa o quadrado do personagem (meia-largura `halfWidth`, centro em (x, z))
 // contra uma AABB no plano XZ.
 export function intersectaXZ(x, z, halfWidth, colisor) {
-    return (
-        x + halfWidth > colisor.minX &&
-        x - halfWidth < colisor.maxX &&
-        z + halfWidth > colisor.minZ &&
-        z - halfWidth < colisor.maxZ
-    );
+  return (
+    x + halfWidth > colisor.minX &&
+    x - halfWidth < colisor.maxX &&
+    z + halfWidth > colisor.minZ &&
+    z - halfWidth < colisor.maxZ
+  );
 }
 
 // Distância ao quadrado de um ponto (px, pz) ao segmento AB no plano XZ.
 function distanciaQuadradoPontoSegmento(px, pz, ax, az, bx, bz) {
-    const abx = bx - ax;
-    const abz = bz - az;
-    const apx = px - ax;
-    const apz = pz - az;
-    const comprimentoQuadrado = abx * abx + abz * abz;
+  const abx = bx - ax;
+  const abz = bz - az;
+  const apx = px - ax;
+  const apz = pz - az;
+  const comprimentoQuadrado = abx * abx + abz * abz;
 
-    // Projeção de AP sobre AB, normalizada e grampeada ao segmento [0, 1].
-    let t = comprimentoQuadrado > 0
-        ? (apx * abx + apz * abz) / comprimentoQuadrado
-        : 0;
-    t = Math.max(0, Math.min(1, t));
+  // Projeção de AP sobre AB, normalizada e grampeada ao segmento [0, 1].
+  let t =
+    comprimentoQuadrado > 0 ? (apx * abx + apz * abz) / comprimentoQuadrado : 0;
+  t = Math.max(0, Math.min(1, t));
 
-    const dx = px - (ax + t * abx);
-    const dz = pz - (az + t * abz);
-    return dx * dx + dz * dz;
+  const dx = px - (ax + t * abx);
+  const dz = pz - (az + t * abz);
+  return dx * dx + dz * dz;
 }
 
 // Testa o personagem (aproximado por um círculo de raio `halfWidth`) contra
@@ -141,80 +144,106 @@ function distanciaQuadradoPontoSegmento(px, pz, ax, az, bx, bz) {
 // de (raio + halfWidth) do segmento. Usar o círculo inscrito evita que o
 // personagem pare antes de encostar nos cantos da cápsula.
 function intersectaCapsula(x, z, halfWidth, colisor) {
-    const distQuadrado = distanciaQuadradoPontoSegmento(
-        x, z, colisor.ax, colisor.az, colisor.bx, colisor.bz
-    );
-    const alcance = colisor.raio + halfWidth;
-    return distQuadrado < alcance * alcance;
+  const distQuadrado = distanciaQuadradoPontoSegmento(
+    x,
+    z,
+    colisor.ax,
+    colisor.az,
+    colisor.bx,
+    colisor.bz
+  );
+  const alcance = colisor.raio + halfWidth;
+  return distQuadrado < alcance * alcance;
 }
 
 // Despacha o teste conforme o tipo do colisor.
 function colideComColisor(x, z, halfWidth, colisor) {
-    if (colisor.tipo === 'capsula') {
-        return intersectaCapsula(x, z, halfWidth, colisor);
-    }
-    return intersectaXZ(x, z, halfWidth, colisor);
+  if (colisor.tipo === 'capsula') {
+    return intersectaCapsula(x, z, halfWidth, colisor);
+  }
+  return intersectaXZ(x, z, halfWidth, colisor);
 }
-
-// Tolerância vertical para considerar que o personagem "vinha de cima".
-const EPS_TOPO = 0.05;
 
 // Verifica se a posição (x, z) colide lateralmente com algum colisor, dada a
 // altura dos pés `pesY`. Um colisor pisável cujo topo esteja no nível dos pés
 // (ou abaixo) não bloqueia: o personagem está em cima e pode andar para fora
 // da borda (e cair). Se `pesY` for nulo, bloqueia independentemente da altura.
 function colideComAlgum(x, z, halfWidth, colisores, pesY) {
-    for (const colisor of colisores) {
-        // Inimigos móveis baixos podem ser ultrapassados durante um pulo.
-        if (pesY != null && colisor.maxY != null && pesY > colisor.maxY + EPS_TOPO) {
-            continue;
-        }
-        if (
-            pesY != null &&
-            colisor.pisavel &&
-            colisor.topoY <= pesY + EPS_TOPO
-        ) {
-            continue; // Está em cima deste colisor: não bloqueia lateralmente.
-        }
-        if (colideComColisor(x, z, halfWidth, colisor)) {
-            return true;
-        }
+  for (const colisor of colisores) {
+    // Inimigos móveis baixos podem ser ultrapassados durante um pulo.
+    if (
+      pesY != null &&
+      colisor.maxY != null &&
+      pesY > colisor.maxY + EPS_TOPO
+    ) {
+      continue;
     }
-    return false;
+
+    if (
+      pesY != null &&
+      colisor.pisavel &&
+      colisor.topoY <= pesY + EPS_TOPO
+    ) {
+      continue; // Está em cima deste colisor: não bloqueia lateralmente.
+    }
+
+    if (colideComColisor(x, z, halfWidth, colisor)) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 // Usa a forma do colisor também no pouso: troncos inclinados mantêm a
 // projeção em cápsula, sem criar plataformas nos cantos vazios de uma AABB.
 function sobreOTopo(x, z, halfWidth, colisor) {
-    return colideComColisor(x, z, halfWidth, colisor);
+  return colideComColisor(x, z, halfWidth, colisor);
 }
 
-export function alturaChaoEm(x, z, halfWidth, pesYAnterior, colisores, piso, offsetY = 0) {
-    return escolherChao(x, z, halfWidth, pesYAnterior, colisores, piso, offsetY).altura;
+export function alturaChaoEm(
+  x,
+  z,
+  halfWidth,
+  pesYAnterior,
+  colisores,
+  piso,
+  offsetY = 0
+) {
+  return escolherChao(x, z, halfWidth, pesYAnterior, colisores, piso, offsetY)
+    .altura;
 }
 
 // Igual a alturaChaoEm, mas devolve também o colisor que sustenta o personagem
 // (null quando o chão é o piso). Permite saber em qual caixa ele pousou.
-export function escolherChao(x, z, halfWidth, pesYAnterior, colisores, piso, offsetY = 0) {
-    let melhor = piso;
-    let colisorChao = null;
-    for (const colisor of colisores) {
-        if (!colisor.pisavel) {
-            continue;
-        }
-        const topo = colisor.topoY + offsetY;
-        if (topo <= melhor) {
-            continue;
-        }
-        if (pesYAnterior < topo - EPS_TOPO) {
-            continue; // Vinha de baixo do topo: é parede lateral, não chão.
-        }
-        if (sobreOTopo(x, z, halfWidth, colisor)) {
-            melhor = topo;
-            colisorChao = colisor;
-        }
+export function escolherChao(
+  x,
+  z,
+  halfWidth,
+  pesYAnterior,
+  colisores,
+  piso,
+  offsetY = 0
+) {
+  let melhor = piso;
+  let colisorChao = null;
+
+  for (const colisor of colisores) {
+    if (!colisor.pisavel) continue;
+
+    const topo = colisor.topoY + offsetY;
+    if (topo <= melhor) continue;
+    if (pesYAnterior < topo - EPS_TOPO) {
+      continue; // Vinha de baixo do topo: é parede lateral, não chão.
     }
-    return { altura: melhor, colisor: colisorChao };
+
+    if (sobreOTopo(x, z, halfWidth, colisor)) {
+      melhor = topo;
+      colisorChao = colisor;
+    }
+  }
+
+  return { altura: melhor, colisor: colisorChao };
 }
 
 // Resolve o movimento de `posAtual` até `posDesejada` tratando o personagem
@@ -224,19 +253,25 @@ export function escolherChao(x, z, halfWidth, pesYAnterior, colisores, piso, off
 // `pesY` (opcional) é a altura dos pés: estando em cima de um colisor pisável,
 // este não bloqueia, de modo que o personagem anda para fora da borda e cai.
 // Apenas X e Z são tratados; o componente Y de `posDesejada` é preservado.
-export function resolverMovimento(posAtual, posDesejada, colisores, halfWidth, pesY = null) {
-    let x = posAtual.x;
-    let z = posAtual.z;
+export function resolverMovimento(
+  posAtual,
+  posDesejada,
+  colisores,
+  halfWidth,
+  pesY = null
+) {
+  let x = posAtual.x;
+  let z = posAtual.z;
 
-    // Tenta mover no eixo X mantendo o Z atual.
-    if (!colideComAlgum(posDesejada.x, z, halfWidth, colisores, pesY)) {
-        x = posDesejada.x;
-    }
+  // Tenta mover no eixo X mantendo o Z atual.
+  if (!colideComAlgum(posDesejada.x, z, halfWidth, colisores, pesY)) {
+    x = posDesejada.x;
+  }
 
-    // Tenta mover no eixo Z a partir do X já resolvido (deslize em quinas).
-    if (!colideComAlgum(x, posDesejada.z, halfWidth, colisores, pesY)) {
-        z = posDesejada.z;
-    }
+  // Tenta mover no eixo Z a partir do X já resolvido (deslize em quinas).
+  if (!colideComAlgum(x, posDesejada.z, halfWidth, colisores, pesY)) {
+    z = posDesejada.z;
+  }
 
-    return { x, y: posDesejada.y, z };
+  return { x, y: posDesejada.y, z };
 }
