@@ -43,7 +43,7 @@ export const STACKS_MAXIMOS_MASCARA = 3;
 export const DURACAO_INVULNERABILIDADE = 15;
 export const VELOCIDADE_INVULNERAVEL = 1.5;
 export const RAIO_CONTATO_INVULNERAVEL = 0.8;
-export const META_PONTOS_SPEEDRUN = 3500;
+export const META_PONTOS_SPEEDRUN = 5000;
 
 export const PENALIDADE_QUEDA = 100;
 export const ALTURA_RETORNO_QUEDA = -3;
@@ -75,3 +75,8 @@ export const GRAVIDADE_FRUTA = 25;
 export const IMPULSO_SUBIDA_FRUTA = 4.5;   // velocidade para cima ao sair da caixa
 export const IMPULSO_LATERAL_FRUTA = 1.5;  // espalhamento lateral ao sair da caixa
 export const ALTURA_COLETA_FRUTA = 1.4;    // diferença vertical máxima para coletar
+// URL base dos assets. No Vite (dev/build) a pasta public/ é servida na raiz, respeitando `base`.
+// No Live Server não existe import.meta.env, e a pasta continua em public/assets/.
+export const ASSETS_URL = import.meta.env
+    ? `${import.meta.env.BASE_URL}assets/`
+    : new URL('../public/assets/', import.meta.url).href;

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GROUND_Y, SCENE_BACKGROUND_COLOR } from './config.js';
+import { GROUND_Y, SCENE_BACKGROUND_COLOR, ASSETS_URL } from './config.js';
 import { ABERTURAS, LIMITES_TERRENO, TRECHOS_PERCURSO, PROFUNDIDADE_POCO, ESPESSURA_PISO, POSICAO_BANDEIRA, dentroDaAbertura, direcaoPercursoEm } from './fase.js';
 import { criarArvore } from './components/criarArvore.js';
 import { criarArvoreTresCones } from './components/criarArvoreTresCones.js';
@@ -49,11 +49,15 @@ function colocarCaixa(fase, caixa, x, baseY, z) {
     return caixa;
 }
 
+// Caixa azul escondida atrás do ponto de partida, centralizada no fundo do corredor.
+const XCAIXA_AZUL_INICIAL = 0;
+const ZCAIXA_AZUL_INICIAL = 10;
+
 export function createEnvironment(scene) {
     const fase = new THREE.Group();
     fase.name = 'fase-percurso-em-L';
     const skybox = new THREE.CubeTextureLoader()
-    .setPath(import.meta.env.BASE_URL + 'assets/skybox/')
+    .setPath(ASSETS_URL + 'skybox/')
     .load(['right.png', 'left.png', 'up.png', 'down.png', 'front.png', 'back.png']);
     skybox.colorSpace = THREE.SRGBColorSpace;
     skybox.magFilter = THREE.NearestFilter;
@@ -86,11 +90,11 @@ export function createEnvironment(scene) {
 
     // Contorno do L: abre a lateral direita só na curva e fecha a frente antiga.
     const barreiras = [
-        [0.4, 84.8, -5.2, -38],
-        [0.4, 74, 5.2, -33],
+        [0.4, 93.8, -5.2, -33.5],
+        [0.4, 83.4, 5.2, -28.3],
         [95.8, 0.4, 42.5, -80.2],
         [85.4, 0.4, 47.7, -69.8],
-        [10.8, 0.4, 0, 4.2],
+        [10.8, 0.4, 0, 13.2],
         [0.4, 10.8, 90.2, -75]
     ];
     for (const [largura, comprimento, x, z] of barreiras) {
@@ -113,8 +117,8 @@ export function createEnvironment(scene) {
 
     const caixasAzuis = [
         // [x, altura da base acima do chão, z]
-        // Atrás do ponto de partida: quem só corre para frente nunca vê.
-        [-3.9, 0, 3.2],
+        // Atrás do ponto de partida, fora da vista inicial e cercada de caixas simples (ver abaixo).
+        [XCAIXA_AZUL_INICIAL, 0, ZCAIXA_AZUL_INICIAL],
         // No topo da pilha de 2 blocos da rota alternativa (exige subir e golpear pulando).
         [0, 2 * 1.5, -51],
         // Canto do topo da parede de 4 blocos: só quem sobe a escadinha chega.
@@ -122,6 +126,19 @@ export function createEnvironment(scene) {
     ];
     for (const [x, base, z] of caixasAzuis) {
         colocarCaixa(fase, criarCaixaEstrela(0, 0, 0), x, GROUND_Y + base, z);
+    }
+
+    // Caixas simples ao redor da caixa azul do início (uma em cima e oito em volta), de modo que
+    // nenhuma apareça na tela com o Bilby na posição inicial: a câmera fica em z = 6 e olha para -Z.
+    const vizinhasCaixaAzul = [
+        [0, 1, 0],                                  // em cima
+        [-1, 0, -1], [0, 0, -1], [1, 0, -1],        // lado da frente (voltado para o início)
+        [-1, 0, 0], [1, 0, 0],                      // lados
+        [-1, 0, 1], [0, 0, 1], [1, 0, 1]            // lado de trás
+    ];
+    for (const [dx, dy, dz] of vizinhasCaixaAzul) {
+        colocarCaixa(fase, criarCaixa(0, 0, 0),
+            XCAIXA_AZUL_INICIAL + dx * LADO_CAIXA, GROUND_Y + dy * LADO_CAIXA, ZCAIXA_AZUL_INICIAL + dz * LADO_CAIXA);
     }
 
     // Relógio: logo no começo, para o speedrun valer o percurso inteiro.
@@ -149,6 +166,20 @@ export function createEnvironment(scene) {
     // Uma caixa isolada no chão, para o pulo simples.
     colocarCaixa(fase, criarCaixa(0, 0, 0), 3, GROUND_Y, zTeste);
     
+    // Ponte de caixas sobre o primeiro fosso, no lado oposto (x > 0) ao apoio de pedra (x = -2,5).
+    // As caixas ficam com o topo rente ao piso, então dá para entrar andando. Pular em cima
+    // de uma delas ainda a quebra (e o Bilby quica), como em qualquer outra caixa.
+    const fossoPonte = ABERTURAS[0];
+    const CAIXAS_NA_PONTE = 9;
+    const xPonte = 2.5;
+    const passoPonte = (fossoPonte.maxZ - fossoPonte.minZ - LADO_CAIXA) / (CAIXAS_NA_PONTE - 1);
+    for (let i = 0; i < CAIXAS_NA_PONTE; i++) {
+        const zPonte = fossoPonte.maxZ - LADO_CAIXA / 2 - i * passoPonte; // da borda mais próxima à mais distante
+        const caixaPonte = colocarCaixa(fase, criarCaixa(0, 0, 0), xPonte, GROUND_Y - LADO_CAIXA, zPonte);
+        // As frutas dessa caixa ficam no nível da ponte em vez de cair no fosso (ver soltarFrutas em main.js).
+        caixaPonte.userData.pisoFrutas = GROUND_Y;
+    }
+
     // A primeira pilha é a base de lançamento para o vão de 12 unidades.
     // As demais pilhas mantêm uma rota alternativa ao lado.
     const pilhas = [
@@ -202,6 +233,13 @@ export function createEnvironment(scene) {
     fase.userData.personagensPerigosos = personagensDosPocos;
 
     adicionarDecoracao(fase);
+    // Total de caixas da fase (madeira, azuis, máscara, vida e relógio), mostrado na tela de vitória.
+    // As cobras também são quebráveis, mas não ficam dentro de `fase` e não entram na conta.
+    let totalCaixas = 0;
+    fase.traverse((objeto) => {
+    if (objeto.userData.quebravel === true && objeto.userData.tipo !== 'relogio') totalCaixas++;
+    });
+    fase.userData.totalCaixas = totalCaixas;
     scene.add(fase);
     return fase;
 }

@@ -2,7 +2,8 @@ import { GROUND_Y, PLAYER_HALF_WIDTH } from './config.js';
 
 // O encontro dos dois retângulos forma uma curva contínua de 90 graus.
 export const TRECHOS_PERCURSO = [
-    { minX: -5, maxX: 5, minZ: -80, maxZ: 4 },
+    // maxZ = 20: o fundo foi estendido para esconder a caixa azul do início (atrás da câmera inicial).
+    { minX: -5, maxX: 5, minZ: -80, maxZ: 13 },
     { minX: -5, maxX: 90, minZ: -80, maxZ: -70 }
 ];
 

@@ -1,12 +1,19 @@
 import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 
-const MASK_MODEL_PATH = './assets/models/mascara1.fbx';
-const MASK_TEXTURE_PATH = './assets/models/mascara1-paleta.png';
+import { ASSETS_URL } from './config.js';
+import { ALTURA_DO_ESQUELETO } from './mascot.js';
+
+const MASK_MODEL_PATH = `${ASSETS_URL}models/mascara1.fbx`;
+const MASK_TEXTURE_PATH = `${ASSETS_URL}models/mascara1-paleta.png`;
 const ALTURA_MASCARA = 0.8;
 const MARGEM_CAIXA = 0.2;
 const DISTANCIA_ANTECIPACAO = 1.2;
-const ALTURA_RELATIVA = 0.9;  // 0 = pés do personagem, 1 = topo da cabeça
+const ALTURA_RELATIVA = 0.95; // 0 = pés do personagem, 1 = topo do esqueleto (a cabeça fica por volta de 0,9)
+// O Bilby é carregado caído (Idle.fbx termina na animação de morte), então medir a caixa dele
+// aqui dava altura baixa e largura enorme. Usamos as medidas dele em pé.
+const ALTURA_PERSONAGEM = ALTURA_DO_ESQUELETO;
+const LARGURA_PERSONAGEM = 1.0;
 const FOLGA_LATERAL = 0.2;    // espaço entre a ponta do braço e a máscara, em metros
 
 export function loadMask(scene) {
@@ -95,14 +102,11 @@ function distanciaXZ(posicao, limites) {
 }
 
 export function acompanharPersonagem(mascara, personagem, scene) {
-    const limitesPersonagem = new THREE.Box3().setFromObject(personagem);
-    const tamanhoPersonagem = limitesPersonagem.getSize(new THREE.Vector3());
-    const origem = personagem.getWorldPosition(new THREE.Vector3());
-    const deslocamentoCentro = limitesPersonagem.getCenter(new THREE.Vector3()).sub(origem);
+    const tamanhoPersonagem = new THREE.Vector3(LARGURA_PERSONAGEM, ALTURA_PERSONAGEM, LARGURA_PERSONAGEM);
     const tamanhoMascara = new THREE.Box3().setFromObject(mascara).getSize(new THREE.Vector3());
     const meiaAltura = tamanhoMascara.y / 2;
     const raio = Math.hypot(tamanhoMascara.x, tamanhoMascara.z) / 2;
-    const alturaPes = limitesPersonagem.min.y - origem.y;
+    const alturaPes = 0; // a origem do Bilby fica nos pés
     const distanciaLateral = tamanhoPersonagem.x / 2 + tamanhoMascara.x / 2 + FOLGA_LATERAL;
     const caixas = [];
     scene.traverse((objeto) => {
@@ -122,8 +126,7 @@ export function acompanharPersonagem(mascara, personagem, scene) {
         direita.set(1, 0, 0).applyQuaternion(rotacao);
         direita.y = 0;
         direita.normalize();
-        desejada.copy(posicaoPersonagem).add(deslocamentoCentro)
-            .addScaledVector(direita, distanciaLateral);
+        desejada.copy(posicaoPersonagem).addScaledVector(direita, distanciaLateral);
         desejada.y = posicaoPersonagem.y + alturaPes + tamanhoPersonagem.y * ALTURA_RELATIVA;
 
         const alturaNormal = desejada.y;

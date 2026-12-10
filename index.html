@@ -7,8 +7,8 @@
   <script type="importmap">
     { "imports": 
       {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"
       }
     }
   </script>
@@ -87,9 +87,21 @@
       padding: 32px;
     }
 
-    #victory::backdrop,
     #start-screen::backdrop {
       background: rgb(0 0 0 / 70%);
+    }
+
+    /* Vitória: painel no topo e fundo claro, para ver o Bilby dançando atrás dele. */
+    #victory {
+      position: fixed;
+      inset: 16px 0 auto;
+      margin: 0 auto;
+      padding: 16px 24px;
+      background: rgb(24 43 36 / 92%);
+    }
+
+    #victory::backdrop {
+      background: rgb(0 0 0 / 10%);
     }
 
     #game-over h1 {
@@ -205,6 +217,7 @@
   <dialog id="victory" aria-labelledby="victory-title" aria-describedby="victory-score">
     <h1 id="victory-title">Você venceu!</h1>
     <p id="victory-score"></p>
+    <p id="victory-boxes"></p>
     <button id="restart-after-victory" type="button">Jogar novamente</button>
   </dialog>
   <script type="module" src="./src/main.js"></script>

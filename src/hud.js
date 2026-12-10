@@ -7,6 +7,7 @@ export class Hud {
         this.tituloFim = document.getElementById('game-over-title');
         this.pontuacaoFinal = document.getElementById('final-score');
         this.pontuacaoVitoria = document.getElementById('victory-score');
+        this.caixasVitoria = document.getElementById('victory-boxes');
         this.botaoReiniciar = document.getElementById('restart');
         this.botaoReiniciarAposVitoria = document.getElementById('restart-after-victory');
         this.painelMascara = this.criarPainel(108, 'right');
@@ -72,8 +73,9 @@ export class Hud {
         this.botaoReiniciar.focus();
     }
 
-    mostrarVitoria(pontos) {
+    mostrarVitoria(pontos, caixas = 0, totalCaixas = 0) {
         this.pontuacaoVitoria.textContent = `Pontos: ${pontos}`;
+        this.caixasVitoria.textContent = `${caixas}/${totalCaixas} caixas coletadas`;
         this.painelVitoria.showModal();
         this.botaoReiniciarAposVitoria.focus();
     }
